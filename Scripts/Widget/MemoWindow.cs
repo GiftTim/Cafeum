@@ -23,8 +23,22 @@ internal sealed class MemoWindow : Form
         if (Open.TryGetValue(novelDir, out var w) && !w.IsDisposed) { w.SetPalette(pal); if (w.WindowState == FormWindowState.Minimized) w.WindowState = FormWindowState.Normal; w.Activate(); return; }
         w = new MemoWindow(novelDir, pal);
         Open[novelDir] = w;
-        w.FormClosed += (_, _) => Open.Remove(novelDir);
+        w.FormClosed += (_, _) => { Open.Remove(novelDir); StateChanged?.Invoke(); };
         if (owner != null) w.Show(owner); else w.Show();
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>이 작품의 메모 목록 창이 열려 있는가(위젯 모음 카드의 눌린 모양에 쓴다).</summary>
+    public static bool IsOpen(string novelDir) => Open.TryGetValue(novelDir, out var w) && !w.IsDisposed;
+
+    /// <summary>창이 열리거나 닫혔다.</summary>
+    public static event Action? StateChanged;
+
+    /// <summary>열려 있으면 닫고, 아니면 연다(위젯 모음 카드 · 사이드바 아이콘).</summary>
+    public static void Toggle(string novelDir, Form? owner, LibraryPalette pal)
+    {
+        if (Open.TryGetValue(novelDir, out var w) && !w.IsDisposed) w.Close();
+        else ShowFor(novelDir, owner, pal);
     }
 
     private MemoWindow(string novelDir, LibraryPalette pal)
