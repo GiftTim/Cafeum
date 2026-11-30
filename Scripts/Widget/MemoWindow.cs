@@ -18,10 +18,10 @@ internal sealed class MemoWindow : Form
     private LibraryPalette p;
 
     /// <summary>이 작품의 메모 목록 창을 열고(이미 있으면 앞으로 가져오고) 돌려준다.</summary>
-    public static void ShowFor(string novelDir, Form? owner, LibraryPalette pal)
+    public static void ShowFor(string novelDir, Form? owner, LibraryPalette pal, bool main = false)
     {
-        if (Open.TryGetValue(novelDir, out var w) && !w.IsDisposed) { w.SetPalette(pal); if (w.WindowState == FormWindowState.Minimized) w.WindowState = FormWindowState.Normal; w.Activate(); return; }
-        w = new MemoWindow(novelDir, pal);
+        if (Open.TryGetValue(novelDir, out var w) && !w.IsDisposed) { w.SetPalette(pal); if (main) w.view.SetMain(novelDir); if (w.WindowState == FormWindowState.Minimized) w.WindowState = FormWindowState.Normal; w.Activate(); return; }
+        w = new MemoWindow(novelDir, pal, main);
         Open[novelDir] = w;
         w.FormClosed += (_, _) => { Open.Remove(novelDir); StateChanged?.Invoke(); };
         if (owner != null) w.Show(owner); else w.Show();
@@ -41,7 +41,7 @@ internal sealed class MemoWindow : Form
         else ShowFor(novelDir, owner, pal);
     }
 
-    private MemoWindow(string novelDir, LibraryPalette pal)
+    private MemoWindow(string novelDir, LibraryPalette pal, bool main)
     {
         p = pal;
         Text = "메모 목록";
@@ -49,7 +49,7 @@ internal sealed class MemoWindow : Form
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         double k = DeviceDpi / 96.0;
-        ClientSize = new Size((int)(1180 * k), (int)(470 * k));
+        ClientSize = new Size((int)(1180 * k), (int)((main ? 560 : 470) * k)); // 메인 모드는 왼쪽 목록에 작품 항목이 붙어서 더 높게
         MinimumSize = new Size((int)(720 * k), (int)(400 * k));
 
         head.Height = (int)(64 * k);
@@ -79,7 +79,7 @@ internal sealed class MemoWindow : Form
 
         Controls.Add(view);
         Controls.Add(head);
-        view.SetNovel(novelDir);
+        if (main) view.SetMain(novelDir); else view.SetNovel(novelDir); // main이면 novelDir은 볼트 폴더(메인 메모 + 모든 작품의 메모)
         SetPalette(pal);
     }
 

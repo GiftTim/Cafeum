@@ -45,10 +45,25 @@ internal sealed class NovelHome : Panel
         if (on) { schedule.ShowToday(); schedule.BringToFront(); }
     }
 
+    /// <summary>[메모 목록]: 메인에서 만든 메모와 모든 작품의 메모를 모아 보여 주는 창을 띄운다(이미 떠 있으면 앞으로 가져오고 목록을 새로 읽는다).
+    /// 다른 곳(메모 창의 [메모 목록] 단추 등)에서도 부른다.</summary>
+    public void ShowMemoWindow()
+    {
+        if (FindForm() is { } f) StickyNotes.HookOwner(f);
+        MemoWindow.ShowFor(vaultPath, FindForm(), palette ?? LibraryPalette.From(AppShared.LibraryTheme), main: true);
+    }
+
+    /// <summary>왼쪽 메뉴 [메모 목록]의 [+]: 메인(볼트)의 기본그룹에 새 메모를 만든다.</summary>
+    private void NewMemoFromNav()
+    {
+        if (FindForm() is { } f) StickyNotes.HookOwner(f); // 앱이 끝나기 전에 고치던 메모를 저장하도록(작품 화면에 들어가지 않고 쓸 때도)
+        MemoNumbers.RegisterMain(vaultPath);
+        StickyNotes.NewNote(vaultPath, FindForm());
+    }
     // Muvel처럼 왼쪽 옆 막대: 맨 위 로고(접기 버튼) · 메뉴 · 맨 아래 볼트 이름
     private readonly Panel nav;
     private readonly SidebarBrand brand;
-    private readonly SidebarNavItem libraryItem, scheduleItem, vaultItem, settingsItem, helpItem, updateItem;
+    private readonly SidebarNavItem libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem;
     private readonly ScheduleView schedule = new() { Visible = false, Dock = DockStyle.Fill };
     private readonly Label vaultLabel;
     private readonly Panel main;
@@ -57,6 +72,7 @@ internal sealed class NovelHome : Panel
     public NovelHome(string vaultPath)
     {
         this.vaultPath = vaultPath;
+        MemoNumbers.RegisterMain(vaultPath); // 볼트 폴더는 작품이 아니다("소설메모N" 번호를 붙이지 않게 가장 먼저 알려 둔다)
         DoubleBuffered = true;
         string ff = NovelStore.UiFontFamily;
 
@@ -104,6 +120,9 @@ internal sealed class NovelHome : Panel
         libraryItem.Click += (_, _) => { ShowSchedule(false); searchText.Text = ""; Reload(); };
         scheduleItem = new SidebarNavItem("\uE787", "스케줄러");
         scheduleItem.Click += (_, _) => ShowSchedule(true);
+        memoItem = new SidebarNavItem("", "메모 목록") { ShowPlus = true };
+        memoItem.Click += (_, _) => ShowMemoWindow(); // 메모 목록은 페이지가 아니라 따로 뜨는 창
+        memoItem.PlusClicked += NewMemoFromNav; // 오른쪽 끝 [+]: 목록 창을 열지 않고 새 메모를 바로 만든다
         vaultItem = new SidebarNavItem("", "볼트 바꾸기");
         vaultItem.Click += (_, _) => ChangeVaultRequested?.Invoke();
         settingsItem = new SidebarNavItem("", "설정");
@@ -114,7 +133,7 @@ internal sealed class NovelHome : Panel
         updateItem.Click += (_, _) => _ = Updater.CheckAsync(FindForm());
         vaultLabel = new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, Font = new Font(ff, 8.5f), Text = vaultPath };
         nav = new Panel();
-        nav.Controls.AddRange(new Control[] { brand, libraryItem, scheduleItem, vaultItem, settingsItem, helpItem, updateItem, vaultLabel });
+        nav.Controls.AddRange(new Control[] { brand, libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem, vaultLabel });
         nav.Layout += (_, _) => LayoutNav();
         nav.Paint += (_, e) => { if (palette != null) { using var pen = new Pen(palette.Line); e.Graphics.DrawLine(pen, nav.Width - 1, 0, nav.Width - 1, nav.Height); } };
         Controls.Add(main);
@@ -128,7 +147,7 @@ internal sealed class NovelHome : Panel
         navCollapsed = c;
         nav.Width = S(c ? 64 : 236);
         brand.Collapsed = c;
-        foreach (var i in new[] { libraryItem, scheduleItem, vaultItem, settingsItem, helpItem, updateItem }) i.Collapsed = c;
+        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem }) i.Collapsed = c;
         vaultLabel.Visible = !c;
         nav.PerformLayout();
         nav.Invalidate();
@@ -139,12 +158,13 @@ internal sealed class NovelHome : Panel
         int w = nav.ClientSize.Width - 1;
         brand.SetBounds(0, S(10), w, S(navCollapsed ? 100 : 88));
         int y = brand.Bottom + S(14), h = S(38);
-        foreach (var i in new[] { libraryItem, scheduleItem, vaultItem }) { i.SetBounds(0, y, w, h); y += h + S(2); }
-        // 맨 아래: 볼트 경로 위에 [도움말] 그 밑에 [설정] 순서로 붙인다
+        foreach (var i in new[] { libraryItem, scheduleItem, memoItem }) { i.SetBounds(0, y, w, h); y += h + S(2); }
+        // 맨 아래: 볼트 경로 위에 위에서부터 [업데이트 확인] [볼트 바꾸기] [도움말] [설정] 순서로 붙인다
         int labelTop = nav.ClientSize.Height - S(44);
         settingsItem.SetBounds(0, labelTop - S(10) - h, w, h);
         helpItem.SetBounds(0, settingsItem.Top - S(2) - h, w, h);
-        updateItem.SetBounds(0, helpItem.Top - S(2) - h, w, h);
+        vaultItem.SetBounds(0, helpItem.Top - S(2) - h, w, h);
+        updateItem.SetBounds(0, vaultItem.Top - S(2) - h, w, h);
         vaultLabel.SetBounds(S(22), labelTop, Math.Max(0, w - S(36)), vaultLabel.Font.Height * 2);
     }
 
@@ -223,7 +243,7 @@ internal sealed class NovelHome : Panel
         nav.BackColor = vaultLabel.BackColor = p.Side;
         vaultLabel.ForeColor = p.Dim;
         brand.SetPalette(p);
-        foreach (var i in new[] { libraryItem, scheduleItem, vaultItem, settingsItem, helpItem, updateItem }) i.SetPalette(p);
+        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem }) i.SetPalette(p);
         schedule.SetPalette(p);
         top.SetPalette(p);
         fullButton.SetPalette(p);

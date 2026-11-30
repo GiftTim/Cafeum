@@ -40,7 +40,12 @@ internal sealed class MemoView : Control
     private int offset, sideOff, hoverRow = -1, hoverSide = -1;
     private bool hoverTrash;
     private readonly HashSet<string> selIds = new(); // 표에서 고른 메모들(모두 선택 · Ctrl로 여러 개)
-    private List<MemoTrashEntry> trash = new();
+    // 메인 창의 [메모 목록]이면(mainMode) dir은 볼트 폴더(메인에서 만든 메모)이고, novelDirs의 작품들 메모도 같이 모아 보인다.
+    // 작품 안에서 쓰면(SetNovel) dir 하나뿐이다. 메모를 고치거나 지우는 일은 그 메모가 저장된 폴더(OwnerDir)에 한다.
+    private bool mainMode;
+    private List<string> novelDirs = new();
+    private readonly Dictionary<string, List<MemoTrashEntry>> trashes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<MemoNote, string> owners = new(); // 메모 → 그 메모가 저장된 폴더(가장 최근에 모은 것)
     private readonly RichTextBox preview;
     private ContextMenuStrip? menu;
 
@@ -60,20 +65,89 @@ internal sealed class MemoView : Control
 
     // ───────── 자료 ─────────
 
-    private List<MemoNote> Notes => dir == null ? new() : MemoStore.Get(dir);
+    /// <summary>지금 모아 보는 폴더들: 메인 모드면 볼트 폴더 + 작품들, 아니면 작품 하나.</summary>
+    private IEnumerable<string> AllDirs()
+    {
+        if (dir == null) yield break;
+        yield return dir;
+        if (mainMode) foreach (var d in novelDirs) yield return d;
+    }
 
-    /// <summary>작품이 바뀌면 그 작품의 메모를 보여 준다. 예전 [메모] 탭의 메모(작품 파일의 Memo)가 남아 있으면 첫 메모로 옮겨 온다.</summary>
+    private static bool SameDir(string? a, string? b) => a != null && b != null && string.Equals(a.TrimEnd('\\', '/'), b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>지금 보이는 모든 메모(메인 모드면 여러 폴더의 것). 어느 폴더 것인지도 owners에 적어 둔다.</summary>
+    private List<MemoNote> Notes
+    {
+        get
+        {
+            owners.Clear();
+            var all = new List<MemoNote>();
+            foreach (var d in AllDirs()) foreach (var n in MemoStore.Get(d)) { all.Add(n); owners[n] = d; }
+            return all;
+        }
+    }
+
+    /// <summary>이 폴더의 휴지통(처음 쓸 때 읽고, 한 달 넘게 있던 메모는 지운다).</summary>
+    private List<MemoTrashEntry> TrashOf(string d)
+    {
+        if (trashes.TryGetValue(d, out var list)) return list;
+        list = MemoTrash.Load(d);
+        if (list.RemoveAll(t => DateTime.Now - t.Deleted > TimeSpan.FromDays(30)) > 0) MemoTrash.Save(d, list); // 휴지통에 한 달 넘게 있던 메모는 지운다
+        trashes[d] = list;
+        return list;
+    }
+
+    /// <summary>모든 폴더의 휴지통 메모들.</summary>
+    private List<MemoTrashEntry> AllTrash()
+    {
+        var all = new List<MemoTrashEntry>();
+        foreach (var d in AllDirs()) foreach (var t in TrashOf(d)) { all.Add(t); owners[t.Note] = d; }
+        return all;
+    }
+
+    /// <summary>이 메모가 저장된 폴더(메모 목록이든 휴지통이든).</summary>
+    private string OwnerDir(MemoNote m)
+    {
+        if (owners.TryGetValue(m, out var d)) return d;
+        foreach (var x in AllDirs()) if (MemoStore.Get(x).Any(n => n.Id == m.Id) || TrashOf(x).Any(t => t.Note.Id == m.Id)) return x;
+        return dir ?? "";
+    }
+
+    /// <summary>메인 창의 메모 목록이 아닌 이 작품 하나의 메모를 보여 준다(작품 화면의 [메모]). 예전 [메모] 탭의 메모(작품 파일의 Memo)가 남아 있으면 첫 메모로 옮겨 온다.</summary>
     public void SetNovel(string novelDir)
     {
-        if (string.Equals(dir, novelDir, StringComparison.OrdinalIgnoreCase)) return;
+        if (!mainMode && string.Equals(dir, novelDir, StringComparison.OrdinalIgnoreCase)) return;
+        mainMode = false; novelDirs = new();
         dir = novelDir;
         MigrateOldMemo(novelDir);
-        trash = MemoTrash.Load(novelDir);
-        if (trash.RemoveAll(t => DateTime.Now - t.Deleted > TimeSpan.FromDays(30)) > 0) MemoTrash.Save(novelDir, trash); // 휴지통에 한 달 넘게 있던 메모는 지운다
+        trashes.Clear();
+        _ = TrashOf(novelDir);
         selectedId = null; offset = 0; filter = "all";
         ShowSelected();
         Invalidate();
     }
+
+    /// <summary>메인 창의 [메모 목록]: 볼트 폴더에 저장한 메인 메모와 모든 작품의 메모를 모아 보여 준다(작품 메모는 "소설메모N" 그룹).
+    /// 다시 부르면 작품 목록을 새로 읽는다(보던 그룹은 그대로 둔다).</summary>
+    public void SetMain(string vaultDir)
+    {
+        bool first = !mainMode || !SameDir(dir, vaultDir);
+        mainMode = true;
+        dir = vaultDir;
+        MemoNumbers.RegisterMain(vaultDir);
+        MemoNumbers.AssignAll(vaultDir);
+        novelDirs = NovelStore.ListNovels(vaultDir).OrderBy(MemoNumbers.NumberOf).ThenBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var d in novelDirs) MigrateOldMemo(d);
+        trashes.Clear();
+        if (first) { selectedId = null; offset = 0; filter = "all"; selIds.Clear(); }
+        else if (filter.StartsWith("n:", StringComparison.Ordinal) && !novelDirs.Any(d => SameDir(d, filter[2..]))) filter = "all"; // 없어진 작품이면 전체로
+        if (Selected == null && selectedId != null) selectedId = null;
+        ShowSelected();
+        Invalidate();
+    }
+
+    /// <summary>작품 폴더의 이름: 메인 목록의 "소설메모N" 옆에 붙여 어느 작품인지 알려 준다.</summary>
+    private static string NovelTitle(string novelDir) => Path.GetFileName(novelDir.TrimEnd('\\', '/'));
 
     private static void MigrateOldMemo(string novelDir)
     {
@@ -93,7 +167,7 @@ internal sealed class MemoView : Control
 
     private void OnStoreChanged(string novelDir)
     {
-        if (dir == null || !string.Equals(novelDir, dir, StringComparison.OrdinalIgnoreCase) || IsDisposed) return;
+        if (dir == null || IsDisposed || !AllDirs().Any(d => SameDir(d, novelDir))) return;
         if (InvokeRequired) { BeginInvoke(() => OnStoreChanged(novelDir)); return; }
         if (Selected == null && selectedId != null) selectedId = null;
         ShowSelected();
@@ -103,7 +177,7 @@ internal sealed class MemoView : Control
 
     public void SetQuery(string q) { if (q == query) return; query = q; offset = 0; Invalidate(); }
 
-    private MemoNote? Selected => selectedId == null ? null : Notes.FirstOrDefault(n => n.Id == selectedId) ?? trash.FirstOrDefault(t => t.Note.Id == selectedId)?.Note;
+    private MemoNote? Selected => selectedId == null ? null : Notes.FirstOrDefault(n => n.Id == selectedId) ?? AllTrash().FirstOrDefault(t => t.Note.Id == selectedId)?.Note;
 
     private static string TitleOf(MemoNote n)
     {
@@ -112,56 +186,75 @@ internal sealed class MemoView : Control
         return "(제목 없음)";
     }
 
-    private static string GroupOf(MemoNote n) => string.IsNullOrEmpty(n.Group) ? "기본그룹" : n.Group!;
+    /// <summary>표의 [그룹] 칸에 보일 이름: 작품 메모는 "소설메모N"(작품 안에서 만든 그룹이 있으면 "소설메모N · 그룹"), 메인 메모는 그룹 이름(없으면 "기본그룹").</summary>
+    private string GroupOf(MemoNote n)
+    {
+        string d = OwnerDir(n);
+        string def = MemoStore.DefaultLabel(d);
+        if (mainMode && !SameDir(d, dir)) return string.IsNullOrEmpty(n.Group) ? def : def + " · " + n.Group;
+        return string.IsNullOrEmpty(n.Group) ? def : n.Group!;
+    }
 
-    /// <summary>왼쪽 목록의 항목들: (키, 이름, 아이콘, 구분선 위에 둘지).</summary>
+    /// <summary>왼쪽 목록의 항목들: (키, 이름, 아이콘, 구분선 위에 둘지). 메인 모드면 [그룹 추가하기] 밑에 작품마다 "소설메모N · 제목" 항목이 붙는다.</summary>
     private List<(string Key, string Label, string Glyph, bool Gap)> Side()
     {
-        var l = new List<(string, string, string, bool)> { ("all", "전체", "\uE8FD", false), ("grp", "기본그룹", "\uE8B7", false) };
-        if (dir != null) foreach (var g in MemoStore.Groups(dir)) l.Add(("g:" + g, g, "\uE8B7", false));
-        l.Add(("add", "그룹 추가하기", "\uE710", false));
-        l.Add(("today", "오늘", "\uE787", true));
-        l.Add(("w7", "최근 7일", "\uE787", false));
-        l.Add(("m30", "최근 30일", "\uE787", false));
-        l.Add(("trash", "휴지통", "\uE74D", false));
+        var l = new List<(string, string, string, bool)> { ("all", "전체", "", false), ("grp", dir == null ? "기본그룹" : MemoStore.DefaultLabel(dir), "", false) };
+        if (dir != null) foreach (var g in MemoStore.Groups(dir)) l.Add(("g:" + g, g, "", false));
+        l.Add(("add", "그룹 추가하기", "", false));
+        if (mainMode)
+        {
+            bool firstNovel = true;
+            foreach (var d in novelDirs) { l.Add(("n:" + d, MemoStore.DefaultLabel(d) + " · " + NovelTitle(d), "", firstNovel)); firstNovel = false; }
+        }
+        l.Add(("today", "오늘", "", true));
+        l.Add(("w7", "최근 7일", "", false));
+        l.Add(("m30", "최근 30일", "", false));
+        l.Add(("trash", "휴지통", "", false));
         return l;
     }
 
     private bool InFilter(MemoNote m, string f) => f switch
     {
-        "grp" => string.IsNullOrEmpty(m.Group) || !MemoStore.Groups(dir ?? "").Contains(m.Group),
+        "grp" => SameDir(OwnerDir(m), dir) && (string.IsNullOrEmpty(m.Group) || !MemoStore.Groups(dir ?? "").Contains(m.Group)),
         "today" => m.Modified.Date == DateTime.Today,
         "w7" => m.Modified >= DateTime.Today.AddDays(-6),
         "m30" => m.Modified >= DateTime.Today.AddDays(-29),
-        _ when f.StartsWith("g:", StringComparison.Ordinal) => m.Group == f[2..],
+        _ when f.StartsWith("g:", StringComparison.Ordinal) => SameDir(OwnerDir(m), dir) && m.Group == f[2..],
+        _ when f.StartsWith("n:", StringComparison.Ordinal) => SameDir(OwnerDir(m), f[2..]),
         _ => true,
     };
 
-    private int CountOf(string f) => f == "trash" ? trash.Count : Notes.Count(m => InFilter(m, f));
+    private int CountOf(string f) => f == "trash" ? AllTrash().Count : Notes.Count(m => InFilter(m, f));
 
     private bool Matches(MemoNote m) =>
         query.Length == 0 || TitleOf(m).Contains(query, StringComparison.CurrentCultureIgnoreCase) || m.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase);
 
     private List<MemoNote> Rows() =>
-        (filter == "trash" ? trash.Select(t => t.Note) : Notes.Where(m => InFilter(m, filter))).Where(Matches).OrderByDescending(m => m.Modified).ToList();
+        (filter == "trash" ? AllTrash().Select(t => t.Note) : Notes.Where(m => InFilter(m, filter))).Where(Matches).OrderByDescending(m => m.Modified).ToList();
 
     // ───────── 일 ─────────
 
-    /// <summary>새 메모: 메모 창이 열려 이름 칸부터 쓴다(사이드바의 [새 메모]와 같다). 지금 보는 그룹에 넣는다.</summary>
+    /// <summary>새 메모: 메모 창이 열려 이름 칸부터 쓴다(사이드바의 [새 메모]와 같다). 지금 보는 그룹에 넣는다.
+    /// 메인 모드에서 작품(소설메모N) 항목을 보고 있으면 그 작품에, 아니면 메인에 만든다.</summary>
     public void NewMemo()
     {
         if (dir == null) return;
-        string? group = filter.StartsWith("g:", StringComparison.Ordinal) ? filter[2..] : null;
-        StickyNotes.NewNote(dir, null, group);
+        string target = dir;
+        string? group = null;
+        if (filter.StartsWith("n:", StringComparison.Ordinal)) target = filter[2..];
+        else if (filter.StartsWith("g:", StringComparison.Ordinal)) group = filter[2..];
+        StickyNotes.NewNote(target, null, group);
         if (filter == "trash") { filter = "all"; Invalidate(); }
     }
 
     private void MoveToTrash(MemoNote m)
     {
         if (dir == null) return;
-        trash.Insert(0, new MemoTrashEntry { Note = m, Deleted = DateTime.Now });
-        MemoTrash.Save(dir, trash);          // 휴지통에 먼저 적어 둔 뒤에
-        StickyNotes.Delete((IWin32Window?)FindForm() ?? this, dir, m, ask: false); // 목록에서 빼고(열린 메모 창도 닫는다)
+        string d = OwnerDir(m);
+        var list = TrashOf(d);
+        list.Insert(0, new MemoTrashEntry { Note = m, Deleted = DateTime.Now });
+        MemoTrash.Save(d, list);             // 휴지통에 먼저 적어 둔 뒤에
+        StickyNotes.Delete((IWin32Window?)FindForm() ?? this, d, m, ask: false); // 목록에서 빼고(열린 메모 창도 닫는다)
         if (selectedId == m.Id) selectedId = null;
         ShowSelected();
         Invalidate();
@@ -170,11 +263,13 @@ internal sealed class MemoView : Control
     private void Restore(MemoNote m)
     {
         if (dir == null) return;
-        trash.RemoveAll(t => t.Note.Id == m.Id);
+        string d = OwnerDir(m);
+        var list = TrashOf(d);
+        list.RemoveAll(t => t.Note.Id == m.Id);
         m.Open = false;
-        MemoStore.Get(dir).Insert(0, m);
-        MemoStore.Save(dir);
-        MemoTrash.Save(dir, trash);
+        MemoStore.Get(d).Insert(0, m);
+        MemoStore.Save(d);
+        MemoTrash.Save(d, list);
         if (selectedId == m.Id) selectedId = null;
         ShowSelected();
         Invalidate();
@@ -184,8 +279,10 @@ internal sealed class MemoView : Control
     {
         if (dir == null) return;
         if (MessageBox.Show(FindForm(), "이 메모를 완전히 지울까요? 되돌릴 수 없어요.", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        trash.RemoveAll(t => t.Note.Id == m.Id);
-        MemoTrash.Save(dir, trash);
+        string d = OwnerDir(m);
+        var list = TrashOf(d);
+        list.RemoveAll(t => t.Note.Id == m.Id);
+        MemoTrash.Save(d, list);
         if (selectedId == m.Id) selectedId = null;
         ShowSelected();
         Invalidate();
@@ -194,7 +291,7 @@ internal sealed class MemoView : Control
     private void OpenWindow(MemoNote m)
     {
         if (dir == null || filter == "trash") return;
-        StickyNotes.Open(dir, m, null);
+        StickyNotes.Open(OwnerDir(m), m, null);
     }
 
     private void Select(MemoNote? m, bool add = false)
@@ -232,9 +329,9 @@ internal sealed class MemoView : Control
 
     // ───────── 자리 ─────────
 
-    private int SideW => S(184);
+    private int SideW => mainMode ? S(210) : S(184); // 메인 모드는 "소설메모N · 작품 이름"이 들어가서 조금 넓게
     private int Gap => S(16);
-    private int PreviewW => Width < S(840) ? S(180) : Math.Clamp((int)(Width * 0.32), S(220), S(320)); // 넓으면 새 메모 창의 폭(320)과 같다
+    private int PreviewW => mainMode ? Math.Clamp((int)(Width * 0.22), S(170), S(260)) : Width < S(840) ? S(180) : Math.Clamp((int)(Width * 0.32), S(220), S(320)); // 넓으면 새 메모 창의 폭(320)과 같다
     private Rectangle TableRect => new(SideW + Gap, 0, Math.Max(S(120), Width - SideW - PreviewW - Gap * 2 - S(16)), BodyH);
     private Rectangle PreviewRect => new(Width - PreviewW - S(16), 0, PreviewW, Math.Min(BodyH, PreviewW * 340 / 320)); // 오른쪽 끝에서 띄운다. 모양은 새 메모 창(320×340)과 같다
     private int HeaderH => S(40);
@@ -296,17 +393,26 @@ internal sealed class MemoView : Control
         var targets = Rows().Where(m => selIds.Contains(m.Id)).ToList();
         if (targets.Count == 0 && Selected is { } one && Rows().Contains(one)) targets.Add(one);
         if (targets.Count == 0 || dir == null) return;
+        var owned = targets.Select(m => (M: m, D: OwnerDir(m))).ToList(); // 어느 폴더 메모인지 먼저 적어 둔다(지운 뒤에는 찾을 수 없다)
         if (filter == "trash")
         {
             if (MessageBox.Show(FindForm(), $"메모 {targets.Count}개를 완전히 지울까요? 되돌릴 수 없어요.", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            foreach (var m in targets) trash.RemoveAll(t => t.Note.Id == m.Id);
-            MemoTrash.Save(dir, trash);
+            foreach (var g in owned.GroupBy(x => x.D))
+            {
+                var list = TrashOf(g.Key);
+                foreach (var x in g) list.RemoveAll(t => t.Note.Id == x.M.Id);
+                MemoTrash.Save(g.Key, list);
+            }
         }
         else
         {
-            foreach (var m in targets) trash.Insert(0, new MemoTrashEntry { Note = m, Deleted = DateTime.Now });
-            MemoTrash.Save(dir, trash);
-            foreach (var m in targets) StickyNotes.Delete((IWin32Window?)FindForm() ?? this, dir, m, ask: false);
+            foreach (var g in owned.GroupBy(x => x.D))
+            {
+                var list = TrashOf(g.Key);
+                foreach (var x in g) list.Insert(0, new MemoTrashEntry { Note = x.M, Deleted = DateTime.Now });
+                MemoTrash.Save(g.Key, list);
+            }
+            foreach (var x in owned) StickyNotes.Delete((IWin32Window?)FindForm() ?? this, x.D, x.M, ask: false);
         }
         selIds.Clear(); selectedId = null;
         ShowSelected();
@@ -456,7 +562,9 @@ internal sealed class MemoView : Control
                 continue;
             }
             TextRenderer.DrawText(g, side[i].Glyph, icon, new Rectangle(r.X + S(10), r.Y, S(22), r.Height), sel ? p.Accent : p.Dim, F | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, $"{side[i].Label} ({CountOf(side[i].Key)})", Font, new Rectangle(r.X + S(40), r.Y, r.Width - S(46), r.Height), sel ? p.Accent : p.Fore, F);
+            string cnt = $"({CountOf(side[i].Key)})"; int cw = TextRenderer.MeasureText(g, cnt, Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(4);
+            TextRenderer.DrawText(g, side[i].Label, Font, new Rectangle(r.X + S(40), r.Y, Math.Max(10, r.Width - S(46) - cw), r.Height), sel ? p.Accent : p.Fore, F);
+            TextRenderer.DrawText(g, cnt, Font, new Rectangle(r.Right - S(6) - cw, r.Y, cw, r.Height), sel ? p.Accent : p.Dim, F | TextFormatFlags.Right);
         }
         if (SideMax > 0) // 목록이 길어 스크롤될 때: 오른쪽 가장자리에 가는 막대
         {
@@ -468,15 +576,19 @@ internal sealed class MemoView : Control
 
         // 가운데 표
         var tr = TableRect;
-        int cDelete = S(60), cDate = S(108), cGroup = S(104);
-        int xDelete = tr.Right - cDelete, xCreated = xDelete - cDate, xModified = xCreated - cDate, xGroup = xModified - cGroup;
+        int cDelete = S(60), cDate = S(108), cGroup = mainMode ? S(150) : S(104);
+        int titleMin = S(150), nDates = 2; // 표가 좁으면 제목이 한 글자로 잘리지 않게 날짜 칸을 줄인다(생성일 → 수정일 순서로)
+        if (tr.Width - cDelete - cGroup - 2 * cDate < titleMin) nDates = 1;
+        if (tr.Width - cDelete - cGroup - cDate < titleMin) nDates = 0;
+        int xDelete = tr.Right - cDelete, xCreated = nDates >= 2 ? xDelete - cDate : xDelete, xModified = nDates >= 1 ? xCreated - cDate : xCreated, xGroup = xModified - cGroup;
         using (var path = LibraryPalette.Rounded(new Rectangle(tr.X, 0, tr.Width, HeaderH), S(8)))
         using (var b = new SolidBrush(Themes.Blend(p.Main, p.Fore, p.Dark ? 0.10f : 0.05f))) g.FillPath(b, path);
         void Head(string t, int x, int w, bool left = false) => TextRenderer.DrawText(g, t, small, new Rectangle(x, 0, w, HeaderH), p.Dim, F | (left ? 0 : TextFormatFlags.HorizontalCenter));
         Head("제목", tr.X + S(16), Math.Max(10, xGroup - tr.X - S(24)), left: true);
-        Head("그룹", xGroup, cGroup); Head(filter == "trash" ? "삭제일" : "수정일", xModified, cDate); Head("생성일", xCreated, cDate); Head(filter == "trash" ? "완전삭제" : "삭제", xDelete - S(12), cDelete + S(12));
+        Head("그룹", xGroup, cGroup); if (nDates >= 1) Head(filter == "trash" ? "삭제일" : "수정일", xModified, cDate); if (nDates >= 2) Head("생성일", xCreated, cDate); Head(filter == "trash" ? "완전삭제" : "삭제", xDelete - S(12), cDelete + S(12));
 
         var rows = Rows();
+        var trashAll = filter == "trash" ? AllTrash() : null; // 휴지통 보기에서 삭제일을 찾는 데 쓴다(줄마다 새로 만들지 않게)
         var clip = g.Clip;
         g.SetClip(new Rectangle(tr.X, HeaderH, tr.Width, Math.Max(0, BodyH - HeaderH)));
         for (int i = 0; i < rows.Count; i++)
@@ -490,9 +602,9 @@ internal sealed class MemoView : Control
             using (var pen = new Pen(line)) g.DrawLine(pen, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
             TextRenderer.DrawText(g, TitleOf(m), Font, new Rectangle(r.X + S(16), r.Y, Math.Max(10, xGroup - r.X - S(24)), r.Height), filter == "trash" ? p.Dim : p.Fore, F);
             TextRenderer.DrawText(g, GroupOf(m), small, new Rectangle(xGroup, r.Y, cGroup, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-            DateTime shown = filter == "trash" ? trash.FirstOrDefault(t => t.Note.Id == m.Id)?.Deleted ?? m.Modified : m.Modified;
-            TextRenderer.DrawText(g, shown.ToString("yyyy-MM-dd"), small, new Rectangle(xModified, r.Y, cDate, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, m.Created.ToString("yyyy-MM-dd"), small, new Rectangle(xCreated, r.Y, cDate, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            DateTime shown = trashAll != null ? trashAll.FirstOrDefault(t => t.Note.Id == m.Id)?.Deleted ?? m.Modified : m.Modified;
+            if (nDates >= 1) TextRenderer.DrawText(g, shown.ToString("yyyy-MM-dd"), small, new Rectangle(xModified, r.Y, cDate, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            if (nDates >= 2) TextRenderer.DrawText(g, m.Created.ToString("yyyy-MM-dd"), small, new Rectangle(xCreated, r.Y, cDate, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             var tb = TrashRect(r);
             if (i == hoverRow && hoverTrash) using (var path = LibraryPalette.Rounded(tb, S(6))) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Fore, 0.12f))) g.FillPath(b, path);
             TextRenderer.DrawText(g, "\uE74D", icon, tb, hoverRow == i && hoverTrash ? p.Fore : p.Dim, F | TextFormatFlags.HorizontalCenter);

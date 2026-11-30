@@ -127,6 +127,7 @@ internal sealed class VaultForm : Form
     public VaultForm(string vaultPath)
     {
         this.vaultPath = Path.GetFullPath(vaultPath).TrimEnd('\\');
+        MemoNumbers.RegisterMain(this.vaultPath); // 볼트 폴더는 작품이 아니라서 "소설메모N" 번호를 붙이지 않는다
         baseFont = Font;
         vaultName = Path.GetFileName(this.vaultPath);
         if (vaultName.Length == 0) vaultName = this.vaultPath; // 드라이브 루트(D:\)
@@ -183,6 +184,8 @@ internal sealed class VaultForm : Form
         Shown += (_, _) => RecreateHandleFrame(); // 창이 뜬 뒤에 제목줄 · 테두리 계산을 한 번 다시 시킨다
 
         FormClosing += (_, _) => workspace.CloseAll(); // 고친 글 · 읽던 자리를 저장하고 닫는다
+        StickyNotes.ListRequested += OnMemoListRequested;
+        FormClosed += (_, _) => StickyNotes.ListRequested -= OnMemoListRequested;
         DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
         DragDrop += (_, e) =>
         {
@@ -213,6 +216,17 @@ internal sealed class VaultForm : Form
             if (Environment.GetEnvironmentVariable("CAFEUM_TEST_WIKI") is { Length: > 0 } tw && File.Exists(tw)) workspace.Open(tw, split: false);
             if (Environment.GetEnvironmentVariable("CAFEUM_TEST_SPLIT") is { Length: > 0 } ts && File.Exists(ts)) workspace.Open(ts, split: true);
         }
+    }
+
+    /// <summary>메모 창의 [메모 목록] 단추: 메인 메모(또는 메인 화면에서 누른 것)는 모아 보는 메모 목록 창을 연다. 작품 화면에서 열어 둔 메인 메모의 단추도 하던 작업을 닫지 않고 따로 뜨는 창이다
+    /// (작품 자신의 메모 목록 요청은 작품 화면이 따로 맡는다).</summary>
+    private void OnMemoListRequested(string dir)
+    {
+        if (IsDisposed) return;
+        string d = dir.TrimEnd('\\', '/'), v = vaultPath.TrimEnd('\\', '/');
+        bool isMain = string.Equals(d, v, StringComparison.OrdinalIgnoreCase);
+        if (!isMain && !d.StartsWith(v + "\\", StringComparison.OrdinalIgnoreCase)) return; // 다른 볼트 창의 메모
+        if (homeMode || isMain) home.ShowMemoWindow(); // 메인 메모의 [메모 목록]: 메인 화면이든 작품 화면이든 하던 작업을 닫지 않고 따로 뜨는 목록 창을 연다
     }
 
     private void ShowHelp()

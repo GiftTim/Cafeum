@@ -141,7 +141,9 @@ internal static class MemoStore
     /// <summary>그룹 밖 메모들이 모여 있는 기본 그룹의 이름(지울 수 없다). 소설 메인의 메모와 사이드바 목록이 같은 이름을 쓴다.</summary>
     public const string DefaultGroupLabel = "기본그룹";
     /// <summary>줄 · 카드에 붙은 그룹 이름을 저장되는 그룹(기본그룹이면 null)으로.</summary>
-    public static string? RealGroup(string? shown) => shown == DefaultGroupLabel ? null : shown;
+    public static string? RealGroup(string dir, string? shown) => shown == DefaultLabel(dir) ? null : shown;
+    /// <summary>이 폴더의 기본 그룹(그룹 밖 메모가 모인 곳) 이름: 볼트(메인 창)면 "기본그룹", 작품이면 "소설메모N"(작품을 만든 순서).</summary>
+    public static string DefaultLabel(string dir) => MemoNumbers.DefaultLabelOf(dir);
     private sealed record GroupEntry(List<string> List, DateTime Folder);
     private static readonly Dictionary<string, GroupEntry> GroupCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -172,7 +174,7 @@ internal static class MemoStore
     {
         var groups = Groups(novelDir);
         string name = DefaultGroupName;
-        for (int i = 2; groups.Contains(name) || name == DefaultGroupLabel; i++) name = $"{DefaultGroupName} {i}";
+        for (int i = 2; groups.Contains(name) || name == DefaultLabel(novelDir) || name == DefaultGroupLabel; i++) name = $"{DefaultGroupName} {i}";
         groups.Add(name);
         SaveGroups(novelDir);
         return name;
@@ -186,7 +188,7 @@ internal static class MemoStore
         int at = groups.IndexOf(oldName);
         if (newName.Length == 0 || newName == oldName || at < 0) return oldName;
         string final = newName;
-        for (int i = 2; groups.Contains(final) || final == DefaultGroupLabel; i++) final = $"{newName} {i}";
+        for (int i = 2; groups.Contains(final) || final == DefaultLabel(novelDir) || final == DefaultGroupLabel; i++) final = $"{newName} {i}";
         groups[at] = final;
         foreach (var n in Get(novelDir).Where(n => n.Group == oldName)) n.Group = final;
         SaveGroups(novelDir);
@@ -1180,9 +1182,10 @@ internal sealed class StickyListPanel : Panel
         var notes = dir == null ? new List<MemoNote>() : MemoStore.Get(dir)
             .Where(n => q.Length == 0 || n.Text.Contains(q, StringComparison.CurrentCultureIgnoreCase) || (n.Title ?? "").Contains(q, StringComparison.CurrentCultureIgnoreCase))
             .ToList();
-        string GroupOf(MemoNote n) => n.Group != null && groups.Contains(n.Group) ? n.Group : MemoStore.DefaultGroupLabel; // 없어진 그룹이면 기본그룹
+        string defLabel = dir == null ? MemoStore.DefaultGroupLabel : MemoStore.DefaultLabel(dir); // 이 작품의 기본 그룹 이름(소설메모N)
+        string GroupOf(MemoNote n) => n.Group != null && groups.Contains(n.Group) ? n.Group : defLabel; // 없어진 그룹이면 기본 그룹
         var plan = new List<(string? Group, MemoNote? Note)>();
-        foreach (var g in new[] { MemoStore.DefaultGroupLabel }.Concat(groups))
+        foreach (var g in new[] { defLabel }.Concat(groups))
         {
             var members = notes.Where(n => GroupOf(n) == g).ToList();
             if (q.Length > 0 && members.Count == 0) continue;
@@ -1253,10 +1256,10 @@ internal sealed class StickyListPanel : Panel
         if (shown.Count == 0) return null;
         int gap = S(8);
         var hit = shown.FirstOrDefault(c => pt.Y < c.Bottom) ?? shown[^1];
-        if (hit is StickyGroupHeader h) return new MemoDrop(null, false, MemoStore.RealGroup(h.GroupName), h.Bottom + gap / 4);
+        if (hit is StickyGroupHeader h) return new MemoDrop(null, false, MemoStore.RealGroup(dir ?? "", h.GroupName), h.Bottom + gap / 4);
         var card = (StickyCard)hit;
         bool after = pt.Y > card.Top + card.Height / 2;
-        return new MemoDrop(card.Note, after, MemoStore.RealGroup(card.Tag as string), after ? card.Bottom + gap / 2 : card.Top - gap / 2);
+        return new MemoDrop(card.Note, after, MemoStore.RealGroup(dir ?? "", card.Tag as string), after ? card.Bottom + gap / 2 : card.Top - gap / 2);
     }
 
     private void ShowDrop(StickyCard dragged, Point screen)
@@ -1298,8 +1301,8 @@ internal sealed class StickyListPanel : Panel
         string d = dir, group = head.GroupName;
         var m = new ContextMenuStrip { Font = Font, ShowImageMargin = false };
         MenuGuard.Attach(m);
-        m.Items.Add("이 그룹에 새 메모", null, (_, _) => BeginInvoke(() => { collapsed.Remove(group); StickyNotes.NewNote(d, null, MemoStore.RealGroup(group)); }));
-        if (group == MemoStore.DefaultGroupLabel) { m.Closed += (_, _) => BeginInvoke(m.Dispose); m.Show(screen); return; } // 기본그룹은 이름을 바꾸거나 지울 수 없다
+        m.Items.Add("이 그룹에 새 메모", null, (_, _) => BeginInvoke(() => { collapsed.Remove(group); StickyNotes.NewNote(d, null, MemoStore.RealGroup(d, group)); }));
+        if (group == MemoStore.DefaultLabel(d)) { m.Closed += (_, _) => BeginInvoke(m.Dispose); m.Show(screen); return; } // 기본그룹은 이름을 바꾸거나 지울 수 없다
         m.Items.Add("이름 바꾸기…", null, (_, _) => BeginInvoke(() =>
         {
             using var dlg = new NovelInputDialog("그룹 이름 바꾸기", "그룹 이름", group);
@@ -1327,7 +1330,7 @@ internal sealed class StickyListPanel : Panel
         MenuGuard.Attach(m);
         m.Items.Add("메모 열기", null, (_, _) => StickyNotes.Open(d, card.Note, null));
         // 그룹으로 옮기기(에피소드처럼): 있는 그룹들 · 새 그룹 만들어 넣기 / 그룹에서 빼기
-        string? now = MemoStore.RealGroup(card.Tag as string);
+        string? now = MemoStore.RealGroup(dir ?? "", card.Tag as string);
         var moveTo = new ToolStripMenuItem("그룹으로 옮기기");
         foreach (var g in MemoStore.Groups(d))
         {

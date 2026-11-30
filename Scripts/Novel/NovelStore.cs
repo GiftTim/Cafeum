@@ -32,6 +32,8 @@ internal static class NovelStore
         public Dictionary<string, string>? RefStatus { get; set; }
         /// <summary>즐겨찾기한 참고 자료(파일 이름).</summary>
         public List<string>? RefFavorites { get; set; }
+        /// <summary>"소설메모N"의 N. 메인 창의 메모 목록에서 이 작품의 메모들을 묶는 그룹 이름에 쓴다(작품을 만든 순서, 1부터). 한 번 정하면 바뀌지 않는다.</summary>
+        public int? MemoNo { get; set; }
     }
 
     /// <summary>소개를 비워 새 작품을 만들 때 대신 적어 두는 안내 문구(눌러서 고친다).</summary>
