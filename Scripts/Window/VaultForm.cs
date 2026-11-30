@@ -175,6 +175,8 @@ internal sealed class VaultForm : Form
         home.ChangeVaultRequested += () => AppShared.PickAndOpenVault(this);
         home.SettingsRequested += () => AppShared.ShowSettings(this);
         home.HelpRequested += ShowHelp;
+        home.ReferenceOpenRequested += OpenDocument;          // 도서관에서 두 번 누른 참고 자료는 그 작품에서 연다
+        home.ReferencePipRequested += AppShared.OpenPip;      // 도서관의 PIP 단추: 작은 창으로 띄운다
         home.FullScreenRequested += ToggleFullScreenPinned;
 
         Controls.Add(workspace);

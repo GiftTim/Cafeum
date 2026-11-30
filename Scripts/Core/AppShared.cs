@@ -95,6 +95,9 @@ internal static class AppShared
         return context;
     }
 
+    /// <summary>파일 하나를 PIP 창(작은 창)으로 띄운다(도서관의 PIP 단추 등).</summary>
+    public static void OpenPip(string file) => OpenPips(new[] { file });
+
     private static void OpenPips(IEnumerable<string> files)
     {
         foreach (var f in files)

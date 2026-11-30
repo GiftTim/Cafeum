@@ -29,6 +29,8 @@ internal sealed class NovelHome : Panel
     public event Action? ChangeVaultRequested;
     public event Action? SettingsRequested;
     public event Action? HelpRequested;
+    /// <summary>도서관에서 참고 자료 줄을 두 번 눌렀다(그 작품에서 연다) / PIP 단추를 눌렀다(작은 창으로 띄운다). 경로는 참고 자료 파일.</summary>
+    public event Action<string>? ReferenceOpenRequested, ReferencePipRequested;
     /// <summary>오른쪽 위의 전체 화면 버튼.</summary>
     public event Action? FullScreenRequested;
     private readonly FullScreenButton fullButton = new();
@@ -53,6 +55,13 @@ internal sealed class NovelHome : Panel
         MemoWindow.ShowFor(vaultPath, FindForm(), palette ?? LibraryPalette.From(AppShared.LibraryTheme), main: true);
     }
 
+    /// <summary>[도서관]: 모든 작품의 참고 자료를 작품별로 모아 보여 주는 창을 띄운다(이미 떠 있으면 앞으로 가져오고 목록을 새로 읽는다).</summary>
+    public void ShowReferenceLibrary()
+    {
+        ReferenceLibraryWindow.ShowFor(vaultPath, FindForm(), palette ?? LibraryPalette.From(AppShared.LibraryTheme),
+            path => ReferenceOpenRequested?.Invoke(path), path => ReferencePipRequested?.Invoke(path));
+    }
+
     /// <summary>왼쪽 메뉴 [메모 목록]의 [+]: 메인(볼트)의 기본그룹에 새 메모를 만든다.</summary>
     private void NewMemoFromNav()
     {
@@ -63,7 +72,7 @@ internal sealed class NovelHome : Panel
     // Muvel처럼 왼쪽 옆 막대: 맨 위 로고(접기 버튼) · 메뉴 · 맨 아래 볼트 이름
     private readonly Panel nav;
     private readonly SidebarBrand brand;
-    private readonly SidebarNavItem libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem;
+    private readonly SidebarNavItem libraryItem, scheduleItem, memoItem, referenceItem, settingsItem, helpItem, updateItem;
     private readonly ScheduleView schedule = new() { Visible = false, Dock = DockStyle.Fill };
     private readonly Label vaultLabel;
     private readonly Panel main;
@@ -123,8 +132,8 @@ internal sealed class NovelHome : Panel
         memoItem = new SidebarNavItem("", "메모 목록") { ShowPlus = true };
         memoItem.Click += (_, _) => ShowMemoWindow(); // 메모 목록은 페이지가 아니라 따로 뜨는 창
         memoItem.PlusClicked += NewMemoFromNav; // 오른쪽 끝 [+]: 목록 창을 열지 않고 새 메모를 바로 만든다
-        vaultItem = new SidebarNavItem("", "볼트 바꾸기");
-        vaultItem.Click += (_, _) => ChangeVaultRequested?.Invoke();
+        referenceItem = new SidebarNavItem("", "도서관");
+        referenceItem.Click += (_, _) => ShowReferenceLibrary(); // 도서관(모든 작품의 참고 자료)도 페이지가 아니라 따로 뜨는 창
         settingsItem = new SidebarNavItem("", "설정");
         settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
         helpItem = new SidebarNavItem("", "도움말");
@@ -132,8 +141,18 @@ internal sealed class NovelHome : Panel
         updateItem = new SidebarNavItem("", "업데이트 확인");
         updateItem.Click += (_, _) => _ = Updater.CheckAsync(FindForm());
         vaultLabel = new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, Font = new Font(ff, 8.5f), Text = vaultPath };
+        // 맨 아래 볼트 주소: 누르면 볼트(작품들이 든 폴더)를 바꾼다. 올려 두면 밑줄과 진한 글자로 눌러지는 글임을 알린다.
+        var labelFont = vaultLabel.Font;
+        var labelHoverFont = new Font(labelFont, FontStyle.Underline);
+        vaultLabel.Cursor = Cursors.Hand;
+        var vaultTip = new ToolTip();
+        vaultTip.SetToolTip(vaultLabel, vaultPath + "\n클릭하면 다른 폴더를 볼트로 열 수 있어요");
+        vaultLabel.Click += (_, _) => ChangeVaultRequested?.Invoke();
+        vaultLabel.MouseEnter += (_, _) => { vaultLabel.Font = labelHoverFont; if (palette != null) vaultLabel.ForeColor = palette.Fore; };
+        vaultLabel.MouseLeave += (_, _) => { vaultLabel.Font = labelFont; if (palette != null) vaultLabel.ForeColor = palette.Dim; };
+        Disposed += (_, _) => { vaultTip.Dispose(); labelHoverFont.Dispose(); };
         nav = new Panel();
-        nav.Controls.AddRange(new Control[] { brand, libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem, vaultLabel });
+        nav.Controls.AddRange(new Control[] { brand, libraryItem, scheduleItem, memoItem, referenceItem, settingsItem, helpItem, updateItem, vaultLabel });
         nav.Layout += (_, _) => LayoutNav();
         nav.Paint += (_, e) => { if (palette != null) { using var pen = new Pen(palette.Line); e.Graphics.DrawLine(pen, nav.Width - 1, 0, nav.Width - 1, nav.Height); } };
         Controls.Add(main);
@@ -147,7 +166,7 @@ internal sealed class NovelHome : Panel
         navCollapsed = c;
         nav.Width = S(c ? 64 : 236);
         brand.Collapsed = c;
-        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem }) i.Collapsed = c;
+        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, referenceItem, settingsItem, helpItem, updateItem }) i.Collapsed = c;
         vaultLabel.Visible = !c;
         nav.PerformLayout();
         nav.Invalidate();
@@ -158,13 +177,12 @@ internal sealed class NovelHome : Panel
         int w = nav.ClientSize.Width - 1;
         brand.SetBounds(0, S(10), w, S(navCollapsed ? 100 : 88));
         int y = brand.Bottom + S(14), h = S(38);
-        foreach (var i in new[] { libraryItem, scheduleItem, memoItem }) { i.SetBounds(0, y, w, h); y += h + S(2); }
-        // 맨 아래: 볼트 경로 위에 위에서부터 [업데이트 확인] [볼트 바꾸기] [도움말] [설정] 순서로 붙인다
+        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, referenceItem }) { i.SetBounds(0, y, w, h); y += h + S(2); }
+        // 맨 아래: 볼트 주소(누르면 볼트 바꾸기) 위에 위에서부터 [업데이트 확인] [도움말] [설정] 순서로 붙인다
         int labelTop = nav.ClientSize.Height - S(44);
         settingsItem.SetBounds(0, labelTop - S(10) - h, w, h);
         helpItem.SetBounds(0, settingsItem.Top - S(2) - h, w, h);
-        vaultItem.SetBounds(0, helpItem.Top - S(2) - h, w, h);
-        updateItem.SetBounds(0, vaultItem.Top - S(2) - h, w, h);
+        updateItem.SetBounds(0, helpItem.Top - S(2) - h, w, h);
         vaultLabel.SetBounds(S(22), labelTop, Math.Max(0, w - S(36)), vaultLabel.Font.Height * 2);
     }
 
@@ -243,7 +261,7 @@ internal sealed class NovelHome : Panel
         nav.BackColor = vaultLabel.BackColor = p.Side;
         vaultLabel.ForeColor = p.Dim;
         brand.SetPalette(p);
-        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, vaultItem, settingsItem, helpItem, updateItem }) i.SetPalette(p);
+        foreach (var i in new[] { libraryItem, scheduleItem, memoItem, referenceItem, settingsItem, helpItem, updateItem }) i.SetPalette(p);
         schedule.SetPalette(p);
         top.SetPalette(p);
         fullButton.SetPalette(p);
