@@ -1520,6 +1520,7 @@ internal sealed class DocPane : PaneFrame
                 try
                 {
                     owner.CloseDocsUnder(dir);
+                    LibraryShelf.ReturnAll(dir); // 작품이 빌린 도서관 자료는 휴지통으로 가지 않고 도서관으로 돌아간다
                     Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                 }
                 catch (Exception ex) { MessageBox.Show(FindForm(), $"삭제하지 못했어요: {ex.Message}", AppShared.AppDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }

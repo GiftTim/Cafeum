@@ -32,6 +32,8 @@ internal static class NovelStore
         public Dictionary<string, string>? RefStatus { get; set; }
         /// <summary>즐겨찾기한 참고 자료(파일 이름).</summary>
         public List<string>? RefFavorites { get; set; }
+        /// <summary>도서관에서 빌린 참고 자료(작품 안 파일 이름 → 원래 있던 목록 이름, 목록 밖이면 빈 글자). 지우면 휴지통이 아니라 이 목록으로 돌아간다.</summary>
+        public Dictionary<string, string>? RefLoans { get; set; }
         /// <summary>"소설메모N"의 N. 메인 창의 메모 목록에서 이 작품의 메모들을 묶는 그룹 이름에 쓴다(작품을 만든 순서, 1부터). 한 번 정하면 바뀌지 않는다.</summary>
         public int? MemoNo { get; set; }
     }
@@ -98,6 +100,29 @@ internal static class NovelStore
         meta.RefStatus[fileName] = state;
         SaveMeta(novelDir, meta);
     }
+
+    /// <summary>이 참고 자료가 도서관에서 빌린 것이면 원래 목록 이름(목록 밖이면 빈 글자), 아니면 null.</summary>
+    public static string? LoanOrigin(string novelDir, string fileName) =>
+        LoadMeta(novelDir).RefLoans is { } d && d.TryGetValue(fileName, out var o) ? o : null;
+
+    public static void SetLoan(string novelDir, string fileName, string origin)
+    {
+        var meta = LoadMeta(novelDir);
+        meta.RefLoans ??= new();
+        meta.RefLoans[fileName] = origin;
+        SaveMeta(novelDir, meta);
+    }
+
+    public static void ClearLoan(string novelDir, string fileName)
+    {
+        var meta = LoadMeta(novelDir);
+        if (meta.RefLoans == null || !meta.RefLoans.Remove(fileName)) return;
+        if (meta.RefLoans.Count == 0) meta.RefLoans = null;
+        SaveMeta(novelDir, meta);
+    }
+
+    /// <summary>자료가 작품을 떠났을 때(돌려보냄 · 넘김): 이 이름에 남은 독서상태 · 즐겨찾기 기록을 비운다.</summary>
+    public static void ReleaseReference(string novelDir, string fileName) => ForgetReference(novelDir, fileName);
 
     /// <summary>참고 자료의 즐겨찾기를 켜고 끈다.</summary>
     public static void ToggleRefFavorite(string novelDir, string fileName)

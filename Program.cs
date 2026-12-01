@@ -35,7 +35,13 @@ static partial class Program
         InstallCrashHandlers();
 
 #if     DEBUG // 개발용(Scripts/Test/ShotTest.cs): 화면을 그려서 그림 파일로 저장하고 끝낸다
-        if (Environment.GetEnvironmentVariable("CAFEUM_SHOT") is { Length: > 0 } shotDir) { ShotTest(shotDir); return; } 
+        if (Environment.GetEnvironmentVariable("CAFEUM_SHOT") is { Length: > 0 } shotDir)
+        {
+            // 점검이 일정 · 메모 · 설정을 만들어 넣어도 진짜 데이터(%LOCALAPPDATA%Cafeum)를 건드리지 않게, 늘 임시 데이터 폴더에서 돌린다
+            Environment.SetEnvironmentVariable("CAFEUM_DATA_DIR", Path.Combine(Path.GetTempPath(), "cafeum_shot_data_" + Guid.NewGuid().ToString("N")));
+            ShotTest(shotDir);
+            return;
+        }
 #endif
 
         string? initialPath = args.Length > 0 ? args[0] : null;

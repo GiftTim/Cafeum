@@ -3,50 +3,90 @@ using System.Drawing.Drawing2D;
 namespace Cafeum;
 
 /// <summary>
-/// 도서관(참고 자료의 확장판): 볼트에 있는 모든 작품의 [참고 자료]를 작품별로 모아 보여 준다.
-/// 왼쪽은 [전체 · 즐겨찾기 · 안 읽음 · 읽는 중 · 완독 | 작품들], 오른쪽은 표 [제목 · 작품 · 종류 · 진행 · 독서상태 · PIP · ★].
-/// 줄을 두 번 누르면(또는 Enter) 그 작품에서 열고(OpenRequested), PIP 단추는 작은 창으로 띄운다(PipRequested).
-/// 독서상태 뱃지를 누르면 안 읽음 → 읽는 중 → 완독, ★은 즐겨찾기 켜고 끄기. 둘 다 그 작품의 [참고 자료] 탭과 같은 기록(작품 폴더의 .cafeum.json)이다.
+/// 도서관 표. 열은 왼쪽부터 [★(즐겨찾기) · 제목 · 종류 · 크기 · 진행 · 수정일] — 머리줄 글자만 가운데이고 머리를 누르면 그 열로 정렬(다시 누르면 위아래).
+/// 보이는 것:
+///  · 위쪽 작품 동그라미를 고르면 그 작품의 [참고 자료]만(SetNovel),
+///  · 고르지 않으면(전체) 도서관 서가의 목록(폴더) · 서가 맨 위 자료 · 모든 작품의 참고 자료. 목록 줄을 누르면 그 안의 자료가 줄 바로 밑에 펼쳐지고, 다시 누르면 접힌다.
+/// 소설 · 그림 줄을 꾹 누르면 앞에 체크 표시가 붙어 여러 개를 고를 수 있고(고른 뒤에는 짧게 눌러도 체크가 바뀐다),
+/// 끌어서 목록 줄 위에 놓으면 그 목록으로 옮겨지고, 위쪽 작품 동그라미 위에 놓으면 그 작품에 대여(옮겨 줌)된다(LibraryShelf).
+/// 줄을 두 번 누르면 열고, 오른쪽 클릭 메뉴에서 PIP로 보기 · 목록으로 옮기기 · 독서상태를 고른다.
 /// </summary>
 internal sealed class ReferenceLibraryView : Control
 {
-    private sealed record Item(string Path, string NovelDir, string Novel, string Name, string Kind, long Size, string State, bool Fav, double Progress);
+    /// <summary>끌어 놓기 자료의 이름(끄는 파일 경로들의 string[]). 작품 동그라미(NovelCircleStrip)도 이 이름으로 받는다.</summary>
+    internal const string DragFormat = "Cafeum.LibraryItems";
+
+    private enum Row { File, Folder }
+
+    /// <summary>NovelDir이 ""이면 도서관 서가의 자료/목록, 아니면 그 작품의 참고 자료.</summary>
+    private sealed record Item(string Path, string NovelDir, string Novel, string Name, string Kind, long Size, string State, bool Fav, double Progress, DateTime Modified, Row Type = Row.File, bool Child = false)
+    {
+        public bool Lib => NovelDir.Length == 0;
+    }
 
     private LibraryPalette? p;
     private string vault = "";
-    private List<Item> items = new();
-    private List<(string Dir, string Title, int Count)> novels = new();
-    private string filter = "all", query = "";
+    private List<Item> novelItems = new(), libItems = new(), folders = new();
+    private string? novelFilter;      // 고른 작품 폴더(없으면 전체)
+    private readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase); // 펼쳐 둔 목록(폴더)
+    private string? addTarget;        // 가장 최근에 펼친 목록(새 자료를 넣을 곳)
+    private long lastFolderTick;      // 목록 줄을 연달아 눌러 두 번 접었다 펴지 않게
+    private string? lastFolderPath;
+    private string query = "";
     private string? selectedPath;
-    private int offset, sideOff, hoverRow = -1, hoverSide = -1, hoverPart;
+    private readonly HashSet<string> checkedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private int offset, hoverRow = -1, hoverPart, dropRow = -1;
+    private bool dropRoot;            // 목록 안의 자료를 목록 밖(도서관 맨 위)에 놓으려는 중
+    private int sortCol = -1;         // 머리를 눌러 고른 정렬 열(없으면 작품 · 이름 순). 0 ★ · 1 제목 · 2 종류 · 3 크기 · 4 진행 · 5 수정일
+    private bool sortAsc = true;
     private ContextMenuStrip? menu;
 
-    private const int PartState = 1, PartPip = 2, PartStar = 3;
+    // 꾹 누르기 · 끌기
+    private readonly System.Windows.Forms.Timer holdTimer = new() { Interval = 450 };
+    private int downRow = -1;
+    private Point downPt;
+    private bool held;               // 꾹 눌러 체크가 바뀐 직후(그 뒤의 마우스 놓기는 클릭으로 치지 않는다)
+    private bool sweeping, sweepValue;   // 꾹 누른 채로 위아래로 끌면 지나가는 줄을 이어서 체크(처음 바뀐 쪽 — 체크 또는 해제 — 으로)
+    private int sweepLast;
+    private bool libraryOnly;            // 위쪽 [도서관] 동그라미를 골랐다: 도서관 서가의 것만
+
+    private const int PartStar = 3;
     private static readonly string[] States = RefList.StateNames;
 
-    public event Action<string>? OpenRequested, PipRequested;
+    /// <summary>작품 참고 자료 줄을 두 번 눌렀다(그 작품에서 연다).</summary>
+    public event Action<string>? OpenRequested;
+    /// <summary>작은 창으로 띄운다(도서관 서가의 자료는 두 번 눌러도 이쪽으로 — 작품이 아니라서).</summary>
+    public event Action<string>? PipRequested;
+    /// <summary>자료를 옮겨서 도서관 · 작품이 바뀌었다(다른 화면이 목록을 새로 읽도록).</summary>
+    public event Action? ItemsChanged;
 
     public ReferenceLibraryView()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         Font = new Font(NovelStore.UiFontFamily, 10f);
         TabStop = true;
-        Disposed += (_, _) => menu?.Dispose();
+        AllowDrop = true;
+        holdTimer.Tick += (_, _) => HoldFired();
+        Disposed += (_, _) => { menu?.Dispose(); holdTimer.Dispose(); };
     }
 
     private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
 
     public void SetPalette(LibraryPalette pal) { p = pal; BackColor = pal.Main; Invalidate(); }
 
+    /// <summary>새 자료를 넣을 곳: 가장 최근에 펼친 목록(아직 펼쳐 있으면), 아니면 서가 맨 위.</summary>
+    public string CurrentShelfDir => addTarget != null && expanded.Contains(addTarget) ? addTarget : LibraryShelf.RootOf(vault);
+
     // ───────── 자료 ─────────
 
     public void SetVault(string vaultPath) { vault = vaultPath; Reload(); }
 
-    /// <summary>모든 작품의 [참고 자료]를 다시 읽는다(독서상태 · 즐겨찾기 · 읽은 진행률 포함). 보던 항목과 자리는 되도록 그대로 둔다.</summary>
+    /// <summary>작품 참고 자료 · 도서관 서가를 다시 읽는다(독서상태 · 즐겨찾기 · 읽은 진행률 포함). 보던 자리는 되도록 그대로 둔다.</summary>
     public void Reload()
     {
-        var list = new List<Item>();
-        var nv = new List<(string, string, int)>();
+        var nov = new List<Item>();
+        var lib = new List<Item>();
+        var fol = new List<Item>();
         if (vault.Length > 0)
         {
             foreach (var dir in NovelStore.ListNovels(vault).OrderBy(d => Path.GetFileName(d), NaturalStringComparer.Instance))
@@ -60,132 +100,247 @@ internal sealed class ReferenceLibraryView : Control
                     string name = Path.GetFileName(f);
                     string state = meta.RefStatus != null && meta.RefStatus.TryGetValue(name, out var s) && States.Contains(s) ? s : States[0];
                     bool fav = meta.RefFavorites?.Contains(name) == true;
-                    long size = 0; try { size = new FileInfo(f).Length; } catch { }
+                    long size = 0; DateTime mod = DateTime.MinValue;
+                    try { var fi = new FileInfo(f); size = fi.Length; mod = fi.LastWriteTime; } catch { }
                     double prog = AppShared.Library.Find(f)?.Progress ?? 0;
-                    list.Add(new Item(f, dir, title, name, RefList.Kind(f), size, state, fav, prog));
+                    nov.Add(new Item(f, dir, title, name, RefList.Kind(f), size, state, fav, prog, mod));
                 }
-                nv.Add((dir, title, refs.Count));
+            }
+            string root = LibraryShelf.RootOf(vault);
+            var favs = LibraryShelf.Favorites(vault);
+            void AddLib(string dir)
+            {
+                foreach (var f in LibraryShelf.FilesIn(dir))
+                {
+                    long size = 0; DateTime mod = DateTime.MinValue;
+                    try { var fi = new FileInfo(f); size = fi.Length; mod = fi.LastWriteTime; } catch { }
+                    double prog = AppShared.Library.Find(f)?.Progress ?? 0;
+                    lib.Add(new Item(f, "", "도서관", Path.GetFileName(f), RefList.Kind(f), size, States[0], favs.Contains(Path.GetRelativePath(root, f)), prog, mod));
+                }
+            }
+            AddLib(root);
+            foreach (var listDir in LibraryShelf.Lists(vault))
+            {
+                AddLib(listDir);
+                DateTime mod = DateTime.MinValue; try { mod = new DirectoryInfo(listDir).LastWriteTime; } catch { }
+                fol.Add(new Item(listDir, "", "도서관", Path.GetFileName(listDir), "목록", LibraryShelf.FilesIn(listDir).Count, States[0], false, 0, mod, Row.Folder));
             }
         }
-        items = list;
-        novels = nv;
-        if (filter.StartsWith("n:", StringComparison.Ordinal) && !novels.Any(n => SameDir(n.Dir, filter[2..]))) filter = "all"; // 참고 자료가 없어진 작품이면 전체로
-        if (selectedPath != null && !items.Any(i => SamePath(i.Path, selectedPath))) selectedPath = null;
+        novelItems = nov; libItems = lib; folders = fol;
+        expanded.RemoveWhere(e => !folders.Any(f => SamePath(f.Path, e))); // 없어진 목록은 펼침에서 뺀다
+        if (addTarget != null && !expanded.Contains(addTarget)) addTarget = null;
+        var all = novelItems.Concat(libItems).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        checkedPaths.RemoveWhere(c => !all.Contains(c));
+        if (selectedPath != null && !all.Contains(selectedPath) && !folders.Any(f => SamePath(f.Path, selectedPath))) selectedPath = null;
         ClampOffset();
         Invalidate();
     }
 
     public void SetQuery(string q) { q = q.Trim(); if (q == query) return; query = q; offset = 0; Invalidate(); }
 
+    /// <summary>위쪽 동그라미에서 고른 작품(null이면 전체).</summary>
+    public void SetNovel(string? novelDir)
+    {
+        libraryOnly = novelDir == NovelCircleStrip.LibraryKey;
+        novelFilter = libraryOnly ? null : novelDir;
+        offset = 0; ClampOffset(); Invalidate();
+    }
+
     private static bool SameDir(string? a, string? b) => a != null && b != null && string.Equals(a.TrimEnd('\\', '/'), b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
     private static bool SamePath(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private List<(string Key, string Label, string Glyph, bool Gap)> Side()
+    private bool Matches(Item i) => query.Length == 0 || i.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) || i.Novel.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+
+    private IEnumerable<Item> Files()
     {
-        var l = new List<(string, string, string, bool)>
-        {
-            ("all", "전체", "", false), ("fav", "즐겨찾기", "", false),
-            ("unread", States[0], "", false), ("reading", States[1], "", false), ("done", States[2], "", false),
-        };
-        bool first = true;
-        foreach (var n in novels) { l.Add(("n:" + n.Dir, n.Title, "", first)); first = false; }
-        return l;
+        if (novelFilter != null) return novelItems.Where(i => SameDir(i.NovelDir, novelFilter) && Matches(i));
+        if (libraryOnly) return libItems.Where(i => SameDir(Path.GetDirectoryName(i.Path), LibraryShelf.RootOf(vault)) && Matches(i));
+        return libItems.Where(i => SameDir(Path.GetDirectoryName(i.Path), LibraryShelf.RootOf(vault)) && Matches(i)).Concat(novelItems.Where(Matches));
     }
 
-    private bool InFilter(Item i, string f) => f switch
+    private List<Item> SortItems(IEnumerable<Item> items)
     {
-        "fav" => i.Fav,
-        "unread" => i.State == States[0],
-        "reading" => i.State == States[1],
-        "done" => i.State == States[2],
-        _ when f.StartsWith("n:", StringComparison.Ordinal) => SameDir(i.NovelDir, f[2..]),
-        _ => true,
-    };
+        var q = items.ToList();
+        if (sortCol < 0) return q;
+        IOrderedEnumerable<Item> o = sortCol switch
+        {
+            0 => sortAsc ? q.OrderByDescending(i => i.Fav) : q.OrderBy(i => i.Fav), // ★ 오름차순 = 즐겨찾기가 위로
+            1 => sortAsc ? q.OrderBy(i => Path.GetFileNameWithoutExtension(i.Name), NaturalStringComparer.Instance) : q.OrderByDescending(i => Path.GetFileNameWithoutExtension(i.Name), NaturalStringComparer.Instance),
+            2 => sortAsc ? q.OrderBy(i => i.Kind, StringComparer.CurrentCulture) : q.OrderByDescending(i => i.Kind, StringComparer.CurrentCulture),
+            3 => sortAsc ? q.OrderBy(i => i.Size) : q.OrderByDescending(i => i.Size),
+            4 => sortAsc ? q.OrderBy(i => i.Progress) : q.OrderByDescending(i => i.Progress),
+            _ => sortAsc ? q.OrderBy(i => i.Modified) : q.OrderByDescending(i => i.Modified),
+        };
+        return o.ToList();
+    }
 
-    private int CountOf(string f) => items.Count(i => InFilter(i, f));
-
-    private List<Item> Rows() => items.Where(i => InFilter(i, filter) &&
-        (query.Length == 0 || i.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) || i.Novel.Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList();
+    /// <summary>표에 보이는 줄들: 목록(폴더) 줄과 — 펼쳐 둔 목록이면 — 그 밑에 안의 자료, 그 다음 서가 맨 위 자료와 작품들의 참고 자료.
+    /// 검색 중에는 이름이 맞는 자료가 든 목록이 저절로 펼쳐진다.</summary>
+    private List<Item> Rows()
+    {
+        var rows = new List<Item>();
+        if (novelFilter == null)
+            foreach (var f in folders)
+            {
+                var kids = libItems.Where(i => SameDir(Path.GetDirectoryName(i.Path), f.Path) && Matches(i)).ToList();
+                bool nameHit = query.Length == 0 || f.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                if (!nameHit && kids.Count == 0) continue;
+                rows.Add(f);
+                if (expanded.Contains(f.Path) || (query.Length > 0 && kids.Count > 0)) rows.AddRange(SortItems(kids).Select(k => k with { Child = true }));
+            }
+        rows.AddRange(SortItems(Files()));
+        return rows;
+    }
 
     private void Replace(Item old, Item now)
     {
-        int at = items.FindIndex(i => SamePath(i.Path, old.Path));
-        if (at >= 0) items[at] = now;
+        int at = novelItems.FindIndex(i => SamePath(i.Path, old.Path));
+        if (at >= 0) novelItems[at] = now;
+        else if ((at = libItems.FindIndex(i => SamePath(i.Path, old.Path))) >= 0) libItems[at] = now;
         Invalidate();
     }
 
     // ───────── 일 ─────────
 
-    private void CycleState(Item it)
-    {
-        string next = States[(Array.IndexOf(States, it.State) + 1) % States.Length];
-        SetState(it, next);
-    }
-
     private void SetState(Item it, string state)
     {
+        if (it.Lib) return;
         NovelStore.SaveRefState(it.NovelDir, it.Name, state);
         Replace(it, it with { State = state });
     }
 
     private void ToggleFav(Item it)
     {
+        if (it.Lib) { bool on = LibraryShelf.ToggleFavorite(vault, it.Path); Replace(it, it with { Fav = on }); return; }
         NovelStore.ToggleRefFavorite(it.NovelDir, it.Name);
         Replace(it, it with { Fav = !it.Fav });
     }
 
-    private void Open(Item it) { if (File.Exists(it.Path)) OpenRequested?.Invoke(it.Path); else Reload(); }
+    /// <summary>목록 줄을 누르면 안의 자료가 줄 밑에 펼쳐지고, 다시 누르면 접힌다.</summary>
+    private void ToggleFolder(Item f)
+    {
+        long now = Environment.TickCount64;
+        if (SamePath(lastFolderPath, f.Path) && now - lastFolderTick < SystemInformation.DoubleClickTime) return; // 두 번 누름의 둘째 놓기는 무시(펴자마자 접히지 않게)
+        lastFolderPath = f.Path; lastFolderTick = now;
+        if (expanded.Remove(f.Path)) { if (SamePath(addTarget, f.Path)) addTarget = null; }
+        else { expanded.Add(f.Path); addTarget = f.Path; }
+        ClampOffset();
+        Invalidate();
+    }
+
+    private void Open(Item it)
+    {
+        if (!File.Exists(it.Path)) { Reload(); return; }
+        if (it.Lib) PipRequested?.Invoke(it.Path); // 서가의 자료는 어느 작품 것도 아니라서 작은 창으로 본다
+        else OpenRequested?.Invoke(it.Path);
+    }
+
     private void Pip(Item it) { if (File.Exists(it.Path)) PipRequested?.Invoke(it.Path); else Reload(); }
 
     private static void ShowInExplorer(Item it)
     {
-        try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{it.Path}\""); }
-        catch (Exception ex) { AppLog.Write("탐색기에서 참고 자료를 보여 주지 못했어요", ex); }
+        try { System.Diagnostics.Process.Start("explorer.exe", it.Type == Row.Folder ? $"\"{it.Path}\"" : $"/select,\"{it.Path}\""); }
+        catch (Exception ex) { AppLog.Write("탐색기에서 도서관 자료를 보여 주지 못했어요", ex); }
     }
+
+    private void Warn(string msg) => MessageBox.Show(FindForm(), msg, AppShared.AppDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+    /// <summary>끌어 온(또는 메뉴로 고른) 자료들을 목록 폴더로 옮긴다. 작품이 빌린 자료를 서가로 돌려 놓으면 빌린 기록도 지운다.</summary>
+    private void MoveToShelf(IEnumerable<string> paths, string destDir)
+    {
+        try
+        {
+            var list = paths.ToList();
+            foreach (var f in list)
+                if (NovelStore.IsReferencePath(f) && Path.GetDirectoryName(Path.GetDirectoryName(f)) is string novel && NovelStore.LoanOrigin(novel, Path.GetFileName(f)) != null)
+                {
+                    NovelStore.ClearLoan(novel, Path.GetFileName(f));
+                    NovelStore.ReleaseReference(novel, Path.GetFileName(f));
+                }
+            LibraryShelf.Move(list, destDir);
+        }
+        catch (Exception ex) { Warn($"옮기지 못했어요: {ex.Message}"); }
+        checkedPaths.Clear();
+        Reload();
+        ItemsChanged?.Invoke();
+    }
+
+    // ───────── 삭제(휴지통) ─────────
+
+    /// <summary>도서관 서가의 자료(작품의 참고 자료는 작품 쪽에서 지운다)만 골라 휴지통으로 보낸다. 여러 개이거나 확인이 필요하면 먼저 묻는다.</summary>
+    private void DeleteFiles(IEnumerable<string> paths)
+    {
+        string root = LibraryShelf.RootOf(vault);
+        var list = paths.Where(f => File.Exists(f) && LibraryShelf.IsInShelf(vault, f)).ToList();
+        if (list.Count == 0) { Warn("도서관에 있는 소설 · 그림만 여기서 지울 수 있어요.\n작품의 참고 자료는 그 작품의 [참고 자료] 탭에서 지워 주세요."); return; }
+        string what = list.Count == 1 ? $"'{Path.GetFileNameWithoutExtension(list[0])}'" : $"선택한 {list.Count}개";
+        if (MessageBox.Show(FindForm(), $"{what}을(를) 삭제할까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        foreach (var f in list)
+        {
+            try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
+            catch (Exception ex) { Warn($"지우지 못했어요: {ex.Message}"); break; }
+        }
+        checkedPaths.Clear();
+        Reload();
+        ItemsChanged?.Invoke();
+    }
+
+    /// <summary>목록(폴더)을 안의 자료째 휴지통으로 보낸다.</summary>
+    private void DeleteList(Item f)
+    {
+        int n = LibraryShelf.FilesIn(f.Path).Count;
+        string msg = n > 0 ? $"'{f.Name}' 목록을 안의 자료 {n}개와 함께 삭제할까요?" : $"'{f.Name}' 목록을 삭제할까요?";
+        if (MessageBox.Show(FindForm(), msg, AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(f.Path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
+        catch (Exception ex) { Warn($"지우지 못했어요: {ex.Message}"); return; }
+        expanded.Remove(f.Path);
+        Reload();
+        ItemsChanged?.Invoke();
+    }
+
+    private List<string> DraggedPaths(Item it) => checkedPaths.Contains(it.Path) ? checkedPaths.ToList() : new List<string> { it.Path };
 
     // ───────── 자리 ─────────
 
-    private int SideW => S(210);
-    private int Gap => S(16);
     private int HeaderH => S(40);
     private int RowH => S(46);
-    private Rectangle TableRect => new(SideW + Gap, 0, Math.Max(S(120), Width - SideW - Gap - S(16)), Math.Max(10, Height));
+    private bool Selecting => checkedPaths.Count > 0;
+    private Rectangle TableRect => new(0, 0, Math.Max(S(120), Width), Math.Max(10, Height));
 
-    private sealed record Cols(int Star, int Pip, int State, int Progress, int Kind, int Novel, int TitleW, int TitleX);
+    private sealed record Cols(int Star, int Mod, int Progress, int Size, int Kind, int TitleW, int TitleX);
 
-    /// <summary>표의 열 자리(오른쪽 끝에서부터). 좁으면 종류 → 진행 → 작품 순서로 뺀다.</summary>
+    private const int WStar = 60, WMod = 112, WProg = 70, WSize = 90, WKind = 100;
+
+    /// <summary>표의 열 자리: ★은 맨 왼쪽, 나머지는 오른쪽 끝에서부터. 좁으면 종류 → 크기 → 진행 순서로 뺀다.</summary>
     private Cols ColumnsFor(Rectangle tr)
     {
-        int wStar = S(46), wPip = S(46), wState = S(96), wProg = S(64), wKind = S(84), wNovel = S(150), titleMin = S(180);
-        int fixedW = wStar + wPip + wState;
-        bool kind = tr.Width - fixedW - wProg - wKind - wNovel >= titleMin, prog = kind || tr.Width - fixedW - wProg - wNovel >= titleMin, novel = prog || tr.Width - fixedW - wNovel >= titleMin;
+        int star = tr.X;
+        int titleX = star + S(WStar);
+        int avail = tr.Width - S(WStar) - S(WMod) - S(180); // 제목에 최소한 남겨 둘 폭을 뺀 나머지
+        bool prog = avail >= S(WProg), size = avail >= S(WProg) + S(WSize), kind = avail >= S(WProg) + S(WSize) + S(WKind);
         int x = tr.Right;
-        int star = x -= wStar, pip = x -= wPip, state = x -= wState;
-        int progress = prog ? (x -= wProg) : -1;
-        int kindX = kind ? (x -= wKind) : -1;
-        int novelX = novel ? (x -= wNovel) : -1;
-        int titleX = tr.X + S(16);
-        return new Cols(star, pip, state, progress, kindX, novelX, Math.Max(10, x - titleX - S(12)), titleX);
+        int mod = x -= S(WMod);
+        int progress = prog ? (x -= S(WProg)) : -1;
+        int sizeX = size ? (x -= S(WSize)) : -1;
+        int kindX = kind ? (x -= S(WKind)) : -1;
+        return new Cols(star, mod, progress, sizeX, kindX, Math.Max(10, x - titleX - S(12)), titleX);
     }
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); ClampOffset(); }
 
-    private void ClampOffset()
-    {
-        offset = Math.Clamp(offset, 0, Math.Max(0, Rows().Count * RowH - (Height - HeaderH)));
-        sideOff = Math.Clamp(sideOff, 0, SideMax);
-    }
+    private void ClampOffset() => offset = Math.Clamp(offset, 0, Math.Max(0, Rows().Count * RowH - (Height - HeaderH)));
 
-    private int SideMax => Math.Max(0, SideItemRaw(Side().Count - 1).Bottom + S(16) - Height);
-    private Rectangle SideItemRaw(int i)
+    /// <summary>머리줄의 어느 열인가(0 ★ · 1 제목 · 2 종류 · 3 크기 · 4 진행 · 5 수정일, 아니면 -1).</summary>
+    private int HeaderAt(Point pt)
     {
-        var side = Side();
-        int gaps = 0;
-        for (int k = 0; k <= i && k < side.Count; k++) if (side[k].Gap) gaps++;
-        return new Rectangle(S(6), S(8) + i * S(38) + gaps * S(14), SideW - S(12), S(34));
+        if (pt.Y < 0 || pt.Y >= HeaderH) return -1;
+        var c = ColumnsFor(TableRect);
+        if (pt.X >= c.Mod) return 5;
+        if (c.Progress >= 0 && pt.X >= c.Progress) return 4;
+        if (c.Size >= 0 && pt.X >= c.Size) return 3;
+        if (c.Kind >= 0 && pt.X >= c.Kind) return 2;
+        return pt.X < c.TitleX ? 0 : 1;
     }
-    private Rectangle SideItem(int i) { var r = SideItemRaw(i); r.Y -= sideOff; return r; }
-    private int SideAt(Point pt) { int n = Side().Count; for (int i = 0; i < n; i++) if (SideItem(i).Contains(pt)) return i; return -1; }
 
     private Rectangle RowRect(int i) => new(TableRect.X, HeaderH + i * RowH - offset, TableRect.Width, RowH);
 
@@ -199,10 +354,7 @@ internal sealed class ReferenceLibraryView : Control
     private int PartAt(Point pt)
     {
         var c = ColumnsFor(TableRect);
-        if (pt.X >= c.Star) return PartStar;
-        if (pt.X >= c.Pip) return PartPip;
-        if (pt.X >= c.State) return PartState;
-        return 0;
+        return pt.X < c.TitleX ? PartStar : 0;
     }
 
     // ───────── 입력 ─────────
@@ -210,63 +362,151 @@ internal sealed class ReferenceLibraryView : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        int r = RowAt(e.Location), s = SideAt(e.Location), part = r >= 0 ? PartAt(e.Location) : 0;
-        if (r != hoverRow || s != hoverSide || part != hoverPart) { hoverRow = r; hoverSide = s; hoverPart = part; Invalidate(); }
-        Cursor = r >= 0 || s >= 0 ? Cursors.Hand : Cursors.Default;
+        if (sweeping && e.Button == MouseButtons.Left) { Sweep(e.Location); return; }
+        if (e.Button == MouseButtons.Left && downRow >= 0 && !held)
+        {
+            var d = SystemInformation.DragSize;
+            if (Math.Abs(e.X - downPt.X) > d.Width / 2 || Math.Abs(e.Y - downPt.Y) > d.Height / 2)
+            {
+                holdTimer.Stop();
+                var rows = Rows();
+                int from = downRow; downRow = -1;
+                if (from < rows.Count && rows[from].Type == Row.File)
+                {
+                    var data = new DataObject();
+                    data.SetData(DragFormat, DraggedPaths(rows[from]).ToArray());
+                    DoDragDrop(data, DragDropEffects.Move); // 목록 줄이나 작품 동그라미 위에서 놓는다
+                    dropRow = -1; Invalidate();
+                }
+                return;
+            }
+        }
+        int r = RowAt(e.Location), part = r >= 0 ? PartAt(e.Location) : 0;
+        if (r != hoverRow || part != hoverPart) { hoverRow = r; hoverPart = part; Invalidate(); }
+        Cursor = r >= 0 || HeaderAt(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
     }
 
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hoverRow = hoverSide = -1; hoverPart = 0; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hoverRow = -1; hoverPart = 0; Invalidate(); }
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        if (e.X < SideW) { sideOff -= Math.Sign(e.Delta) * S(38); ClampOffset(); Invalidate(); return; }
         offset -= Math.Sign(e.Delta) * RowH;
         ClampOffset();
         Invalidate();
     }
 
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Focus();
+        held = false;
+        int r = RowAt(e.Location);
+        if (e.Button == MouseButtons.Left && r >= 0 && PartAt(e.Location) != PartStar && Rows()[r].Type == Row.File)
+        {
+            downRow = r; downPt = e.Location;
+            holdTimer.Stop(); holdTimer.Start(); // 꾹 누르면 체크 표시
+        }
+        else downRow = -1;
+    }
+
+    private void HoldFired()
+    {
+        holdTimer.Stop();
+        var rows = Rows();
+        if (downRow < 0 || downRow >= rows.Count || MouseButtons != MouseButtons.Left) { downRow = -1; return; }
+        ToggleCheck(rows[downRow]);
+        sweeping = true; sweepValue = checkedPaths.Contains(rows[downRow].Path); sweepLast = downRow; // 누른 채로 위아래로 끌면 이어서
+        held = true;
+        downRow = -1;
+    }
+
+    /// <summary>꾹 눌러 체크한 뒤 누른 채로 끄는 동안: 처음 줄에서 지금 줄까지(중간에 건너뛴 줄 포함) 같은 값(체크 또는 해제)으로 맞춘다. 위 · 아래 끝에 닿으면 표도 같이 스크롤한다.</summary>
+    private void Sweep(Point pt)
+    {
+        var rows = Rows();
+        if (rows.Count == 0) return;
+        if (pt.Y > Height - S(10)) { offset += RowH / 2; ClampOffset(); }
+        else if (pt.Y < HeaderH + S(10)) { offset -= RowH / 2; ClampOffset(); }
+        int r = Math.Clamp((pt.Y - HeaderH + offset) / RowH, 0, rows.Count - 1);
+        if (r == sweepLast) { Invalidate(); return; }
+        int from = Math.Min(sweepLast, r), to = Math.Max(sweepLast, r);
+        for (int i = from; i <= to; i++)
+        {
+            if (rows[i].Type != Row.File) continue;
+            if (sweepValue) checkedPaths.Add(rows[i].Path); else checkedPaths.Remove(rows[i].Path);
+        }
+        sweepLast = r;
+        Invalidate();
+    }
+
+    private void ToggleCheck(Item it)
+    {
+        if (!checkedPaths.Remove(it.Path)) checkedPaths.Add(it.Path);
+        Invalidate();
+    }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        int s = SideAt(e.Location);
-        if (s >= 0 && e.Button == MouseButtons.Left) { filter = Side()[s].Key; offset = 0; Invalidate(); return; }
+        holdTimer.Stop();
+        downRow = -1;
+        sweeping = false;
+        if (held) { held = false; return; } // 꾹 눌러 체크가 바뀐 뒤의 놓기
+        if (e.Button == MouseButtons.Left && HeaderAt(e.Location) is int h && h >= 0)
+        {
+            // 머리를 누르면 그 열로 정렬하고, 같은 열을 다시 누르면 위아래(오름 · 내림)가 바뀐다
+            if (sortCol == h) sortAsc = !sortAsc;
+            else { sortCol = h; sortAsc = h is 0 or 1 or 2; } // 제목 · 종류는 가나다 순부터, ★은 즐겨찾기가 위로, 크기 · 진행 · 수정일은 큰 것(최근)부터
+            offset = 0;
+            Invalidate();
+            return;
+        }
         int r = RowAt(e.Location);
-        if (r < 0) return;
+        if (r < 0) { if (e.Button == MouseButtons.Left && Selecting) { checkedPaths.Clear(); Invalidate(); } return; }
         var it = Rows()[r];
         selectedPath = it.Path;
         if (e.Button == MouseButtons.Right) { Invalidate(); ShowRowMenu(it); return; }
-        if (e.Button != MouseButtons.Left) return;
-        switch (PartAt(e.Location))
-        {
-            case PartState: CycleState(it); break;
-            case PartStar: ToggleFav(it); break;
-            case PartPip: Pip(it); break;
-            default: Invalidate(); break;
-        }
+        if (it.Type == Row.Folder && e.Button == MouseButtons.Left) { ToggleFolder(it); return; }
+        if (it.Type != Row.File || e.Button != MouseButtons.Left) { Invalidate(); return; }
+        if (PartAt(e.Location) == PartStar) { ToggleFav(it); return; }
+        if (Selecting) { ToggleCheck(it); return; } // 체크를 시작한 뒤에는 짧게 눌러도 체크가 바뀐다
+        Invalidate();
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left || HeaderAt(e.Location) >= 0) return;
         int r = RowAt(e.Location);
         if (r < 0 || PartAt(e.Location) != 0) return;
         var it = Rows()[r];
+        if (it.Type != Row.File) return; // 목록 줄은 한 번 누르면 펴고 접는다
         BeginInvoke(() => Open(it));
     }
 
-    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Up or Keys.Down or Keys.Enter || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Up or Keys.Down or Keys.Enter or Keys.Escape or Keys.Delete || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape && Selecting) { checkedPaths.Clear(); e.Handled = true; Invalidate(); return; }
+        if (e.KeyCode == Keys.Delete)
+        {
+            e.Handled = true;
+            if (Selecting) { DeleteFiles(checkedPaths.ToList()); return; }
+            if (Rows().FirstOrDefault(i => SamePath(i.Path, selectedPath)) is { } sel) { if (sel.Type == Row.Folder) DeleteList(sel); else DeleteFiles(new[] { sel.Path }); }
+            return;
+        }
         var rows = Rows();
         if (rows.Count == 0) return;
         int at = rows.FindIndex(i => SamePath(i.Path, selectedPath));
-        if (e.KeyCode == Keys.Enter && at >= 0) { var it = rows[at]; e.Handled = true; BeginInvoke(() => Open(it)); }
+        if (e.KeyCode == Keys.Enter && at >= 0)
+        {
+            var it = rows[at]; e.Handled = true;
+            if (it.Type == Row.Folder) ToggleFolder(it);
+            else BeginInvoke(() => Open(it));
+        }
         else if (e.KeyCode is Keys.Down or Keys.Up)
         {
             at = Math.Clamp(at + (e.KeyCode == Keys.Down ? 1 : -1), 0, rows.Count - 1);
@@ -279,20 +519,106 @@ internal sealed class ReferenceLibraryView : Control
         }
     }
 
+    // ───────── 끌어 놓기(목록 줄 위) ─────────
+
+    /// <summary>끌어 온 자료를 놓을 수 있는 줄(목록 줄, 또는 펼쳐진 목록 안의 자료 줄 — 그 목록으로). 없으면 -1.</summary>
+    private int DropTarget(DragEventArgs e)
+    {
+        if (e.Data?.GetDataPresent(DragFormat) != true) return -1;
+        var pt = PointToClient(new Point(e.X, e.Y));
+        int r = RowAt(pt);
+        if (r < 0) return -1;
+        var rows = Rows();
+        var it = rows[r];
+        if (it.Type == Row.Folder) return r;
+        if (it.Child) { string dir = Path.GetDirectoryName(it.Path) ?? ""; return rows.FindIndex(x => x.Type == Row.Folder && SameDir(x.Path, dir)); }
+        return -1;
+    }
+
+    /// <summary>끌어 온 자료 중 목록 안에 있던 것이 있고, 놓은 자리가 목록 줄이 아닐 때: 목록 밖(도서관 맨 위)으로 내보내는 것이다.</summary>
+    private bool DropsToRoot(DragEventArgs e)
+    {
+        if (e.Data?.GetData(DragFormat) is not string[] paths) return false;
+        var pt = PointToClient(new Point(e.X, e.Y));
+        if (pt.Y < HeaderH) return false;
+        return paths.Any(f => LibraryShelf.IsInList(vault, f));
+    }
+
+    protected override void OnDragEnter(DragEventArgs e) { base.OnDragEnter(e); OnDragOver(e); }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        base.OnDragOver(e);
+        int r = DropTarget(e);
+        bool toRoot = r < 0 && DropsToRoot(e);
+        e.Effect = r >= 0 || toRoot ? DragDropEffects.Move : DragDropEffects.None;
+        if (r != dropRow || toRoot != dropRoot) { dropRow = r; dropRoot = toRoot; Invalidate(); }
+    }
+
+    protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); dropRow = -1; dropRoot = false; Invalidate(); }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        base.OnDragDrop(e);
+        int r = DropTarget(e);
+        bool toRoot = r < 0 && DropsToRoot(e);
+        dropRow = -1; dropRoot = false;
+        if (e.Data?.GetData(DragFormat) is not string[] paths || (r < 0 && !toRoot)) { Invalidate(); return; }
+        if (r < 0) { MoveToShelf(paths.Where(f => LibraryShelf.IsInList(vault, f)), LibraryShelf.RootOf(vault)); return; } // 목록 안에 있던 자료만 밖으로
+        MoveToShelf(paths, Rows()[r].Path); // 놓은 목록으로
+    }
+
+    // ───────── 메뉴 ─────────
+
     private void ShowRowMenu(Item it)
     {
         menu?.Dispose();
         var cm = menu = new ContextMenuStrip();
         MenuGuard.Attach(cm);
+        if (it.Type == Row.Folder)
+        {
+            cm.Items.Add(expanded.Contains(it.Path) ? "접기" : "펼치기", null, (_, _) => BeginInvoke(() => { lastFolderPath = null; ToggleFolder(it); }));
+            cm.Items.Add("이름 바꾸기…", null, (_, _) => BeginInvoke(() => RenameList(it)));
+            cm.Items.Add("탐색기에서 보기", null, (_, _) => ShowInExplorer(it));
+            cm.Items.Add("삭제", null, (_, _) => BeginInvoke(() => DeleteList(it)));
+            cm.Show(Cursor.Position);
+            return;
+        }
         cm.Items.Add("열기", null, (_, _) => BeginInvoke(() => Open(it)));
         cm.Items.Add("PIP로 보기", null, (_, _) => BeginInvoke(() => Pip(it)));
         cm.Items.Add("탐색기에서 보기", null, (_, _) => ShowInExplorer(it));
         cm.Items.Add(new ToolStripSeparator());
-        var state = new ToolStripMenuItem("독서상태");
-        foreach (var st in States) { string s = st; state.DropDownItems.Add(new ToolStripMenuItem(s, null, (_, _) => BeginInvoke(() => SetState(it, s))) { Checked = it.State == s }); }
-        cm.Items.Add(state);
+        var moveTo = new ToolStripMenuItem(checkedPaths.Contains(it.Path) && checkedPaths.Count > 1 ? $"선택한 {checkedPaths.Count}개를 목록으로 옮기기" : "목록으로 옮기기");
+        moveTo.DropDownItems.Add("도서관 맨 위로", null, (_, _) => BeginInvoke(() => MoveToShelf(DraggedPaths(it), LibraryShelf.RootOf(vault))));
+        foreach (var f in folders) { var dest = f.Path; moveTo.DropDownItems.Add(f.Name, null, (_, _) => BeginInvoke(() => MoveToShelf(DraggedPaths(it), dest))); }
+        cm.Items.Add(moveTo);
+        if (!it.Lib)
+        {
+            var state = new ToolStripMenuItem("독서상태");
+            foreach (var st in States) { string s = st; state.DropDownItems.Add(new ToolStripMenuItem(s, null, (_, _) => BeginInvoke(() => SetState(it, s))) { Checked = it.State == s }); }
+            cm.Items.Add(state);
+        }
         cm.Items.Add(it.Fav ? "즐겨찾기 해제" : "즐겨찾기", null, (_, _) => BeginInvoke(() => ToggleFav(it)));
+        if (it.Lib)
+        {
+            cm.Items.Add(new ToolStripSeparator());
+            cm.Items.Add(checkedPaths.Contains(it.Path) && checkedPaths.Count > 1 ? $"선택한 {checkedPaths.Count}개 삭제" : "삭제", null, (_, _) => BeginInvoke(() => DeleteFiles(DraggedPaths(it))));
+        }
+        if (Selecting) cm.Items.Add("선택 해제", null, (_, _) => { checkedPaths.Clear(); Invalidate(); });
         cm.Show(Cursor.Position);
+    }
+
+    private void RenameList(Item it)
+    {
+        using var dlg = new NovelInputDialog("목록 이름 바꾸기", "목록 이름", it.Name);
+        if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK || dlg.FirstValue.Length == 0) return;
+        try
+        {
+            string now = LibraryShelf.RenameList(it.Path, dlg.FirstValue);
+            if (expanded.Remove(it.Path)) { expanded.Add(now); if (SamePath(addTarget, it.Path)) addTarget = now; } // 펼쳐 둔 채로 이름만 바뀐다
+            Reload();
+        }
+        catch (Exception ex) { Warn(ex.Message); }
     }
 
     // ───────── 그리기 ─────────
@@ -308,88 +634,135 @@ internal sealed class ReferenceLibraryView : Control
         const TextFormatFlags F = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
         using var icon = new Font(MainForm.IconFontName(), 10.5f);
         using var small = new Font(Font.FontFamily, 9.5f);
+        using var bold = new Font(Font, FontStyle.Bold);
         var line = Themes.Blend(p.Main, p.Fore, 0.10f);
-
-        // 왼쪽 목록
-        var side = Side();
-        g.SetClip(new Rectangle(0, 0, SideW, Height));
-        for (int i = 0; i < side.Count; i++)
-        {
-            var r = SideItem(i);
-            bool sel = side[i].Key == filter;
-            if (side[i].Gap) using (var pen = new Pen(line)) g.DrawLine(pen, S(14), r.Y - S(8), SideW - S(14), r.Y - S(8));
-            if (sel) using (var path = LibraryPalette.Rounded(r, S(8))) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.22f : 0.14f))) g.FillPath(b, path);
-            else if (i == hoverSide) using (var path = LibraryPalette.Rounded(r, S(8))) using (var b = new SolidBrush(p.CardHover)) g.FillPath(b, path);
-            TextRenderer.DrawText(g, side[i].Glyph, icon, new Rectangle(r.X + S(10), r.Y, S(22), r.Height), sel ? p.Accent : p.Dim, F | TextFormatFlags.HorizontalCenter);
-            string cnt = $"({CountOf(side[i].Key)})"; int cw = TextRenderer.MeasureText(g, cnt, Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(4);
-            TextRenderer.DrawText(g, side[i].Label, Font, new Rectangle(r.X + S(40), r.Y, Math.Max(10, r.Width - S(46) - cw), r.Height), sel ? p.Accent : p.Fore, F);
-            TextRenderer.DrawText(g, cnt, Font, new Rectangle(r.Right - S(6) - cw, r.Y, cw, r.Height), sel ? p.Accent : p.Dim, F | TextFormatFlags.Right);
-        }
-        if (SideMax > 0)
-        {
-            int total = SideItemRaw(side.Count - 1).Bottom + S(16);
-            int th = Math.Max(S(24), (int)((long)Height * Height / total)), ty = (int)((long)(Height - th) * sideOff / SideMax);
-            using var sp = LibraryPalette.Rounded(new Rectangle(SideW - S(6), ty, S(4), th), S(2)); using var sb = new SolidBrush(Themes.Blend(p.Main, p.Fore, 0.22f)); g.FillPath(sb, sp);
-        }
-        g.ResetClip();
-
-        // 표 머리
         var tr = TableRect;
         var c = ColumnsFor(tr);
-        using (var path = LibraryPalette.Rounded(new Rectangle(tr.X, 0, tr.Width, HeaderH), S(8)))
-        using (var b = new SolidBrush(Themes.Blend(p.Main, p.Fore, p.Dark ? 0.10f : 0.05f))) g.FillPath(b, path);
-        void Head(string t, int x, int w, bool left = false) => TextRenderer.DrawText(g, t, small, new Rectangle(x, 0, w, HeaderH), p.Dim, F | (left ? 0 : TextFormatFlags.HorizontalCenter));
-        Head("제목", c.TitleX, c.TitleW, left: true);
-        if (c.Novel >= 0) Head("작품", c.Novel, S(150));
-        if (c.Kind >= 0) Head("종류", c.Kind, S(84));
-        if (c.Progress >= 0) Head("진행", c.Progress, S(64));
-        Head("독서상태", c.State, S(96)); Head("PIP", c.Pip, S(46)); Head("★", c.Star, S(46));
 
         // 표 줄
         var rows = Rows();
         var clip = g.Clip;
         g.SetClip(new Rectangle(tr.X, HeaderH, tr.Width, Math.Max(0, Height - HeaderH)));
-        using var stateFont = new Font(Font.FontFamily, 9f);
         for (int i = 0; i < rows.Count; i++)
         {
             var r = RowRect(i);
             if (r.Bottom < HeaderH || r.Y > Height) continue;
             var it = rows[i];
-            bool sel = SamePath(it.Path, selectedPath);
-            if (sel) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.16f : 0.09f))) g.FillRectangle(b, r);
+            bool isChecked = checkedPaths.Contains(it.Path), sel = SamePath(it.Path, selectedPath);
+            if (i == dropRow) // 끌어 온 자료를 놓을 수 있는 목록 줄
+            {
+                using var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.26f : 0.16f)); g.FillRectangle(b, r);
+                using var pen = new Pen(p.Accent, Math.Max(1.5f, S(2))); g.DrawRectangle(pen, r.X + 1, r.Y + 1, r.Width - 3, r.Height - 3);
+            }
+            else if (isChecked) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.20f : 0.12f))) g.FillRectangle(b, r);
+            else if (sel) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.16f : 0.09f))) g.FillRectangle(b, r);
             else if (i == hoverRow) using (var b = new SolidBrush(p.CardHover)) g.FillRectangle(b, r);
             using (var pen = new Pen(line)) g.DrawLine(pen, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
 
-            TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, new Rectangle(c.TitleX, r.Y, S(22), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, Path.GetFileNameWithoutExtension(it.Name), Font, new Rectangle(c.TitleX + S(30), r.Y, Math.Max(10, c.TitleW - S(30)), r.Height), p.Fore, F);
-            if (c.Novel >= 0) TextRenderer.DrawText(g, it.Novel, small, new Rectangle(c.Novel, r.Y, S(150) - S(8), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-            if (c.Kind >= 0) TextRenderer.DrawText(g, it.Kind + " · " + SizeText(it.Size), small, new Rectangle(c.Kind - S(14), r.Y, S(84) + S(28), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-            if (c.Progress >= 0) TextRenderer.DrawText(g, it.Progress > 0.001 ? $"{(int)Math.Round(it.Progress * 100)}%" : "—", small, new Rectangle(c.Progress, r.Y, S(64), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-
-            // 독서상태 뱃지(누르면 다음 상태로)
-            bool done = it.State == States[2], reading = it.State == States[1];
-            int bw = TextRenderer.MeasureText(it.State, stateFont, Size.Empty, TextFormatFlags.NoPadding).Width + S(18), bh = stateFont.Height + S(8);
-            var br = new Rectangle(c.State + (S(96) - bw) / 2, r.Y + (r.Height - bh) / 2, bw, bh);
-            Color fill = done ? p.AccentSoft : reading ? Themes.Blend(p.Main, p.Accent, p.Dark ? 0.16f : 0.09f) : Themes.Blend(p.Main, p.Fore, 0.06f);
-            using (var bp = LibraryPalette.Rounded(br, S(5)))
+            int tx = c.TitleX + S(6) + (it.Child ? S(26) : 0); // 목록 안의 자료는 한 칸 들여 쓴다
+            if (it.Type == Row.Folder)
             {
-                using (var bb = new SolidBrush(i == hoverRow && hoverPart == PartState ? Themes.Blend(fill, p.Fore, 0.08f) : fill)) g.FillPath(bb, bp);
-                using (var bpen = new Pen(done || reading ? Themes.Blend(p.AccentSoft, p.Accent, 0.5f) : p.Line)) g.DrawPath(bpen, bp);
+                // 펼침 표시(▾ 펼침 · ▸ 접힘) + 목록 아이콘 + 이름
+                float u2 = DeviceDpi / 96f;
+                using (var cp = new Pen(p.Dim, Math.Max(1.4f, 1.5f * u2)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    Shapes.Chevron(g, cp, c.Star + S(WStar) / 2f, r.Y + r.Height / 2f, 3.5f * u2, 2f * u2, expanded.Contains(it.Path) ? Arrow.Down : Arrow.Right);
+                TextRenderer.DrawText(g, "", icon, new Rectangle(tx, r.Y, S(22), r.Height), p.Accent, F | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, it.Name, bold, new Rectangle(tx + S(30), r.Y, Math.Max(10, c.TitleW - S(30)), r.Height), p.Fore, F);
+                if (c.Kind >= 0) TextRenderer.DrawText(g, "목록", small, new Rectangle(c.Kind, r.Y, S(WKind), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+                if (c.Size >= 0) TextRenderer.DrawText(g, $"{it.Size}개", small, new Rectangle(c.Size, r.Y, S(WSize), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, it.Modified == DateTime.MinValue ? "—" : it.Modified.ToString("yyyy-MM-dd"), small, new Rectangle(c.Mod, r.Y, S(WMod), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+                continue;
             }
-            TextRenderer.DrawText(g, it.State, stateFont, br, done || reading ? p.Accent : p.Dim, F | TextFormatFlags.HorizontalCenter);
 
-            // PIP · ★
-            bool hp = i == hoverRow && hoverPart == PartPip, hs = i == hoverRow && hoverPart == PartStar;
-            TextRenderer.DrawText(g, "", icon, new Rectangle(c.Pip, r.Y, S(46), r.Height), hp ? p.Fore : Themes.Blend(p.Main, p.Dim, 0.8f), F | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, it.Fav ? "" : "", icon, new Rectangle(c.Star, r.Y, S(46), r.Height),
+            // 즐겨찾기 ★
+            bool hs = i == hoverRow && hoverPart == PartStar;
+            TextRenderer.DrawText(g, it.Fav ? "" : "", icon, new Rectangle(c.Star, r.Y, S(WStar), r.Height),
                 it.Fav ? Color.FromArgb(0xF2, 0xB3, 0x3D) : hs ? p.Fore : Themes.Blend(p.Main, p.Dim, 0.7f), F | TextFormatFlags.HorizontalCenter);
+
+            // 체크 표시(꾹 눌러 고르기를 시작하면 모든 줄 앞에 동그라미가 나오고, 고른 줄은 ✓)
+            if (Selecting)
+            {
+                int d = S(20);
+                var cb = new Rectangle(tx, r.Y + (r.Height - d) / 2, d, d);
+                if (isChecked)
+                {
+                    using var fb = new SolidBrush(p.Accent); g.FillEllipse(fb, cb);
+                    using var ck = new Pen(Color.White, Math.Max(1.6f, S(2))) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                    g.DrawLines(ck, new[] { new PointF(cb.X + d * 0.26f, cb.Y + d * 0.54f), new PointF(cb.X + d * 0.43f, cb.Y + d * 0.71f), new PointF(cb.X + d * 0.76f, cb.Y + d * 0.32f) });
+                }
+                else using (var rp = new Pen(Themes.Blend(p.Main, p.Dim, 0.6f), Math.Max(1.2f, S(1)))) g.DrawEllipse(rp, cb);
+                tx += d + S(10);
+            }
+
+            // 제목은 왼쪽 정렬(아이콘 + 이름, 길면 줄임표), 나머지 열은 머리줄처럼 가운데
+            TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, new Rectangle(tx, r.Y, S(22), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, Path.GetFileNameWithoutExtension(it.Name), Font, new Rectangle(tx + S(30), r.Y, Math.Max(10, c.TitleX + c.TitleW - tx - S(30)), r.Height), p.Fore, F);
+            if (c.Kind >= 0) TextRenderer.DrawText(g, it.Kind, small, new Rectangle(c.Kind, r.Y, S(WKind), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            if (c.Size >= 0) TextRenderer.DrawText(g, SizeText(it.Size), small, new Rectangle(c.Size, r.Y, S(WSize), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            if (c.Progress >= 0) TextRenderer.DrawText(g, it.Progress > 0.001 ? $"{(int)Math.Round(it.Progress * 100)}%" : "—", small, new Rectangle(c.Progress, r.Y, S(WProg), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, it.Modified == DateTime.MinValue ? "—" : it.Modified.ToString("yyyy-MM-dd"), small, new Rectangle(c.Mod, r.Y, S(WMod), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
         }
         g.Clip = clip;
+
+        // 표 머리는 줄을 다 그린 뒤에 맨 위에: 바탕을 먼저 불투명하게 깔아, 스크롤해 올라간 줄의 글자가 머리 위로 번져 보이지 않게 한다.
+        using (var cover = new SolidBrush(BackColor)) g.FillRectangle(cover, 0, 0, Width, HeaderH + S(2));
+        using (var path = LibraryPalette.Rounded(new Rectangle(tr.X, 0, tr.Width, HeaderH), S(8)))
+        using (var hb = new SolidBrush(Themes.Blend(p.Main, p.Fore, p.Dark ? 0.10f : 0.05f))) g.FillPath(hb, path);
+
+        // 머리 글자는 모두 열의 가운데. 정렬 중인 열은 글자 옆에 위 · 아래 화살표
+        void SortArrow(float ax)
+        {
+            float u = DeviceDpi / 96f;
+            using var pen = new Pen(p.Fore, Math.Max(1.4f, 1.5f * u)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            Shapes.Chevron(g, pen, ax, HeaderH / 2f, 3.5f * u, 2f * u, sortAsc ? Arrow.Up : Arrow.Down);
+        }
+        void Head(int col, string t, int x, int w)
+        {
+            var rc = new Rectangle(x, 0, w, HeaderH);
+            TextRenderer.DrawText(g, t, small, rc, sortCol == col ? p.Fore : p.Dim, F | TextFormatFlags.HorizontalCenter);
+            if (sortCol == col)
+            {
+                int tw = TextRenderer.MeasureText(g, t, small, Size.Empty, TextFormatFlags.NoPadding).Width;
+                SortArrow(rc.X + rc.Width / 2f + tw / 2f + S(10));
+            }
+        }
+        using (var starFont = new Font(MainForm.IconFontName(), 10.5f))
+        {
+            TextRenderer.DrawText(g, "", starFont, new Rectangle(c.Star, 0, S(WStar), HeaderH), sortCol == 0 ? p.Fore : p.Dim, F | TextFormatFlags.HorizontalCenter);
+            if (sortCol == 0) SortArrow(c.Star + S(WStar) / 2f + S(18));
+        }
+        Head(1, "제목", c.TitleX, c.TitleW);
+        if (c.Kind >= 0) Head(2, "종류", c.Kind, S(WKind));
+        if (c.Size >= 0) Head(3, "크기", c.Size, S(WSize));
+        if (c.Progress >= 0) Head(4, "진행", c.Progress, S(WProg));
+        Head(5, "수정일", c.Mod, S(WMod));
+
+        if (dropRoot)
+        {
+            var area = new Rectangle(S(2), HeaderH + S(4), Width - S(5), Height - HeaderH - S(8));
+            using (var pp = LibraryPalette.Rounded(area, S(10))) using (var dp = new Pen(p.Accent, Math.Max(2f, S(2))) { DashStyle = DashStyle.Dash }) g.DrawPath(dp, pp);
+            const string hint = "여기에 놓으면 목록 밖(도서관 맨 위)으로 나와요";
+            var sz = TextRenderer.MeasureText(g, hint, small, Size.Empty, TextFormatFlags.NoPadding);
+            var pill = new Rectangle((Width - sz.Width) / 2 - S(14), Height - S(44), sz.Width + S(28), S(32));
+            using (var pp = LibraryPalette.Rounded(pill, pill.Height / 2)) using (var pb = new SolidBrush(p.Accent)) g.FillPath(pb, pp);
+            TextRenderer.DrawText(g, hint, small, pill, p.AccentFore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
         if (rows.Count == 0)
         {
-            string msg = items.Count == 0 ? "참고 자료가 아직 없어요.\n작품의 [참고 자료]에 파일을 넣으면 여기에 모여요."
-                : query.Length > 0 ? $"'{query}'에 맞는 참고 자료가 없어요." : "이 분류에는 참고 자료가 없어요.";
-            TextRenderer.DrawText(g, msg, Font, new Rectangle(tr.X, HeaderH + S(30), tr.Width, S(70)), p.Dim, F & ~TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
+            string msg = libraryOnly ? "도서관이 비어 있어요.\n[+ 추가하기]에서 소설을 넣거나 목록(폴더)을 만들어 보세요."
+                : novelFilter != null ? "이 작품에는 참고 자료가 없어요.\n도서관의 소설 · 그림을 이 작품 동그라미 위로 끌어 놓으면 대여돼요."
+                : query.Length > 0 ? $"'{query}'에 맞는 자료가 없어요."
+                : "아직 자료가 없어요.\n[+ 추가하기]에서 소설을 넣거나 목록(폴더)을 만들어 보세요.";
+            TextRenderer.DrawText(g, msg, Font, new Rectangle(tr.X, HeaderH + S(30), tr.Width, S(70)), p.Dim, (F & ~TextFormatFlags.SingleLine) | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
+        }
+        if (Selecting)
+        {
+            // 고른 개수 안내(아래쪽 가운데)
+            string t = $"{checkedPaths.Count}개 선택 · 목록 줄이나 작품 동그라미로 끌어 놓으세요 · Esc로 해제";
+            var size = TextRenderer.MeasureText(g, t, small, Size.Empty, TextFormatFlags.NoPadding);
+            var pill = new Rectangle((Width - size.Width) / 2 - S(14), Height - S(44), size.Width + S(28), S(32));
+            using (var pp = LibraryPalette.Rounded(pill, pill.Height / 2)) using (var pb = new SolidBrush(p.Accent)) g.FillPath(pb, pp);
+            TextRenderer.DrawText(g, t, small, pill, p.AccentFore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
     }
 }

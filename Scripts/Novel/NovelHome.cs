@@ -40,6 +40,7 @@ internal sealed class NovelHome : Panel
     private void ShowSchedule(bool on)
     {
         if (schedule.Visible == on) return;
+        if (on && refPage.Visible) ShowReference(false);
         libraryItem.Selected = !on;
         scheduleItem.Selected = on;
         top.Visible = !on;
@@ -55,12 +56,20 @@ internal sealed class NovelHome : Panel
         MemoWindow.ShowFor(vaultPath, FindForm(), palette ?? LibraryPalette.From(AppShared.LibraryTheme), main: true);
     }
 
-    /// <summary>[도서관]: 모든 작품의 참고 자료를 작품별로 모아 보여 주는 창을 띄운다(이미 떠 있으면 앞으로 가져오고 목록을 새로 읽는다).</summary>
-    public void ShowReferenceLibrary()
+    /// <summary>[도서관]을 열고 닫는다: 모든 작품의 참고 자료를 모은 표가 [내 서재] · [스케줄러]처럼 오른쪽 화면에 나온다(열 때마다 목록을 새로 읽는다).</summary>
+    private void ShowReference(bool on)
     {
-        ReferenceLibraryWindow.ShowFor(vaultPath, FindForm(), palette ?? LibraryPalette.From(AppShared.LibraryTheme),
-            path => ReferenceOpenRequested?.Invoke(path), path => ReferencePipRequested?.Invoke(path));
+        if (refPage.Visible == on) return;
+        if (on && schedule.Visible) ShowSchedule(false);
+        libraryItem.Selected = !on && !schedule.Visible;
+        referenceItem.Selected = on;
+        top.Visible = !on;
+        refPage.Visible = on;
+        if (on) { refPage.Reload(); refPage.BringToFront(); }
     }
+
+    /// <summary>[도서관] 화면으로 간다(다른 곳에서도 부른다).</summary>
+    public void ShowReferenceLibrary() => ShowReference(true);
 
     /// <summary>왼쪽 메뉴 [메모 목록]의 [+]: 메인(볼트)의 기본그룹에 새 메모를 만든다.</summary>
     private void NewMemoFromNav()
@@ -74,6 +83,7 @@ internal sealed class NovelHome : Panel
     private readonly SidebarBrand brand;
     private readonly SidebarNavItem libraryItem, scheduleItem, memoItem, referenceItem, settingsItem, helpItem, updateItem;
     private readonly ScheduleView schedule = new() { Visible = false, Dock = DockStyle.Fill };
+    private readonly ReferenceLibraryPage refPage = new() { Visible = false };
     private readonly Label vaultLabel;
     private readonly Panel main;
     private bool navCollapsed;
@@ -121,19 +131,23 @@ internal sealed class NovelHome : Panel
         main.Controls.Add(emptyLabel);
         main.Controls.Add(top);
         main.Controls.Add(schedule);
+        main.Controls.Add(refPage);
+        refPage.SetVault(vaultPath);
+        refPage.OpenRequested += path => ReferenceOpenRequested?.Invoke(path);
+        refPage.PipRequested += path => ReferencePipRequested?.Invoke(path);
         schedule.FullScreenRequested += () => FullScreenRequested?.Invoke();
 
         brand = new SidebarBrand { ShowToggle = false }; // 사이드바는 접지 않는다
         brand.BrandClicked += () => { searchText.Text = ""; Reload(); };
         libraryItem = new SidebarNavItem("", "내 서재") { Selected = true };
-        libraryItem.Click += (_, _) => { ShowSchedule(false); searchText.Text = ""; Reload(); };
+        libraryItem.Click += (_, _) => { ShowSchedule(false); ShowReference(false); searchText.Text = ""; Reload(); };
         scheduleItem = new SidebarNavItem("\uE787", "스케줄러");
         scheduleItem.Click += (_, _) => ShowSchedule(true);
         memoItem = new SidebarNavItem("", "메모 목록") { ShowPlus = true };
         memoItem.Click += (_, _) => ShowMemoWindow(); // 메모 목록은 페이지가 아니라 따로 뜨는 창
         memoItem.PlusClicked += NewMemoFromNav; // 오른쪽 끝 [+]: 목록 창을 열지 않고 새 메모를 바로 만든다
-        referenceItem = new SidebarNavItem("", "도서관");
-        referenceItem.Click += (_, _) => ShowReferenceLibrary(); // 도서관(모든 작품의 참고 자료)도 페이지가 아니라 따로 뜨는 창
+        referenceItem = new SidebarNavItem("", "도서관") { IconDraw = Icons.Temple }; // 신전 모양(직접 그림)
+        referenceItem.Click += (_, _) => ShowReference(true); // 도서관(모든 작품의 참고 자료)도 [내 서재] · [스케줄러]처럼 화면에 바로 나온다
         settingsItem = new SidebarNavItem("", "설정");
         settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
         helpItem = new SidebarNavItem("", "도움말");
@@ -263,6 +277,7 @@ internal sealed class NovelHome : Panel
         brand.SetPalette(p);
         foreach (var i in new[] { libraryItem, scheduleItem, memoItem, referenceItem, settingsItem, helpItem, updateItem }) i.SetPalette(p);
         schedule.SetPalette(p);
+        refPage.SetPalette(p);
         top.SetPalette(p);
         fullButton.SetPalette(p);
         titleLabel.BackColor = countLabel.BackColor = subLabel.BackColor = Color.Transparent; // 창 테마 적용이 칠해 둔 바탕을 걷어 낸다(그라데이션이 비치게)
@@ -385,6 +400,7 @@ internal sealed class NovelHome : Panel
     private void DeleteNovel(string dir)
     {
         if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(dir)}' 작품을 폴더째 휴지통으로 보낼까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        LibraryShelf.ReturnAll(dir); // 작품이 빌린 도서관 자료는 휴지통으로 가지 않고 도서관으로 돌아간다
         try { PathAboutToChange?.Invoke(dir); FileSystem.DeleteDirectory(dir, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin); }
         catch (Exception ex) { Warn($"삭제하지 못했어요: {ex.Message}"); }
         Reload();

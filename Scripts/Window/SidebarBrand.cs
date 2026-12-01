@@ -112,6 +112,9 @@ internal sealed class SidebarBrand : Control
 internal sealed class SidebarNavItem : Control
 {
     private readonly string glyph;
+    /// <summary>글꼴 글리프 대신 직접 그리는 아이콘(rect · 색 · 화면 배율). 있으면 이것을 쓴다.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Action<Graphics, Rectangle, Color, float>? IconDraw { get; set; }
     private LibraryPalette? palette;
     private bool hover, selected, collapsed;
     private readonly ToolTip tip = new();
@@ -178,11 +181,13 @@ internal sealed class SidebarNavItem : Control
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
         if (collapsed)
         {
-            TextRenderer.DrawText(g, glyph, iconFont, ClientRectangle, selected ? p.Accent : p.Fore, flags | TextFormatFlags.HorizontalCenter);
+            if (IconDraw != null) IconDraw(g, ClientRectangle, selected ? p.Accent : p.Fore, DeviceDpi / 96f);
+            else TextRenderer.DrawText(g, glyph, iconFont, ClientRectangle, selected ? p.Accent : p.Fore, flags | TextFormatFlags.HorizontalCenter);
             return;
         }
         int ix = S(22);
-        TextRenderer.DrawText(g, glyph, iconFont, new Rectangle(ix, 0, S(20), Height), selected ? p.Accent : p.Dim, flags | TextFormatFlags.HorizontalCenter);
+        if (IconDraw != null) IconDraw(g, new Rectangle(ix, 0, S(20), Height), selected ? p.Accent : p.Dim, DeviceDpi / 96f);
+        else TextRenderer.DrawText(g, glyph, iconFont, new Rectangle(ix, 0, S(20), Height), selected ? p.Accent : p.Dim, flags | TextFormatFlags.HorizontalCenter);
         using var tf = selected ? new Font(Font, FontStyle.Bold) : new Font(Font, FontStyle.Regular);
         TextRenderer.DrawText(g, Text, tf, new Rectangle(ix + S(30), 0, Math.Max(0, Width - ix - S(40) - (showPlus ? S(36) : 0)), Height), p.Fore, flags | TextFormatFlags.EndEllipsis);
         if (showPlus)

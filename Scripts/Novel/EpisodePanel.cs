@@ -280,6 +280,15 @@ internal sealed class EpisodePanel : Panel
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("휴지통으로 보내기", null, (_, _) => BeginInvoke(() =>
         {
+            if (NovelPath != null && LibraryShelf.IsLoan(NovelPath, path))
+            {
+                // 도서관에서 빌린 자료: 지우면 휴지통이 아니라 원래 있던 도서관 목록으로 돌아간다
+                if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(path)}'은(는) 도서관에서 빌린 자료예요.\n지우면 도서관으로 돌아가요. 돌려보낼까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                PathAboutToChange?.Invoke(path);
+                try { LibraryShelf.ReturnLoan(NovelPath, path); } catch (Exception ex) { Warn($"도서관으로 돌려보내지 못했어요: {ex.Message}"); }
+                ReloadRefs();
+                return;
+            }
             if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(path)}' 참고 자료를 휴지통으로 보낼까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             PathAboutToChange?.Invoke(path);
             try { FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin); } catch (Exception ex) { Warn($"삭제하지 못했어요: {ex.Message}"); }

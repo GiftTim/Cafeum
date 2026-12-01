@@ -36,6 +36,24 @@ internal static class Icons
         g.DrawLine(pen, cx - 4f * u, cy + 7.3f * u, cx + 4f * u, cy + 7.3f * u);
     }
 
+    /// <summary>신전 아이콘(도서관): 삼각 지붕 · 들보 · 기둥 넷 · 두 단 계단. 얇은 선으로 다른 아이콘과 같은 굵기.</summary>
+    public static void Temple(Graphics g, Rectangle r, Color c, float u)
+    {
+        float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        using var pen = new Pen(c, Math.Max(1f, 1.05f * u)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        // 지붕(삼각형)과 들보
+        g.DrawPolygon(pen, new[] { new PointF(cx, cy - 8f * u), new PointF(cx + 8.5f * u, cy - 3.2f * u), new PointF(cx - 8.5f * u, cy - 3.2f * u) });
+        g.DrawLine(pen, cx - 7f * u, cy - 1.2f * u, cx + 7f * u, cy - 1.2f * u);
+        // 기둥 넷
+        foreach (float x in new[] { -5.2f, -1.7f, 1.7f, 5.2f }) g.DrawLine(pen, cx + x * u, cy - 1.2f * u, cx + x * u, cy + 4.6f * u);
+        // 계단 두 단
+        g.DrawLine(pen, cx - 7.5f * u, cy + 4.6f * u, cx + 7.5f * u, cy + 4.6f * u);
+        g.DrawLine(pen, cx - 9f * u, cy + 7.2f * u, cx + 9f * u, cy + 7.2f * u);
+        g.SmoothingMode = old;
+    }
+
     /// <summary>위젯 아이콘: 얇은 선의 네모 셋(왼쪽 위 · 왼쪽 아래 · 오른쪽 아래), 오른쪽 위는 빈칸.</summary>
     public static void Widget(Graphics g, Rectangle r, Color c, float u)
     {
