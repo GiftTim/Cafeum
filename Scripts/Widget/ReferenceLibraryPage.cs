@@ -18,11 +18,17 @@ internal sealed class ReferenceLibraryPage : Panel
     private readonly Panel searchBox = new();
     private readonly TextBox search = new();
     private readonly PillButton addButton = new("+  추가하기") { Primary = true };
+    private readonly FullScreenButton fullButton = new();
     private LibraryPalette? p;
     private string vault = "";
+    private string by = "전체"; // 검색 기준: 전체 · 제목 · 내용 · 글쓴이
+    private int FieldW => (int)(92 * DeviceDpi / 96.0); // 검색칸 왼쪽의 기준 고르는 칸
 
     /// <summary>줄을 두 번 눌렀다(그 작품에서 연다) / 오른쪽 클릭 메뉴의 [PIP로 보기](작은 창으로 띄운다). 경로는 참고 자료 파일.</summary>
     public event Action<string>? OpenRequested, PipRequested;
+    /// <summary>오른쪽 위의 전체 화면 버튼([내 서재] · [스케줄러]와 같다).</summary>
+    public event Action? FullScreenRequested;
+    public void SetFullScreenIcon(bool on) => fullButton.On = on;
 
     public ReferenceLibraryPage()
     {
@@ -30,22 +36,23 @@ internal sealed class ReferenceLibraryPage : Panel
         string ff = NovelStore.UiFontFamily;
         double k = DeviceDpi / 96.0;
 
-        head.Height = (int)(124 * k);
+        head.Height = (int)(160 * k);
         strip.Location = new Point((int)(24 * k), (int)(12 * k));
         strip.Height = (int)(84 * k);
         searchBox.Height = (int)(40 * k);
-        searchBox.Width = (int)(330 * k);
+        searchBox.Width = (int)(430 * k);
         searchBox.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         search.BorderStyle = BorderStyle.None;
-        search.PlaceholderText = "제목 · 작품 검색";
+        search.PlaceholderText = "제목 · 내용 · 글쓴이로 찾기";
         search.Font = new Font(ff, 10.5f);
-        search.SetBounds((int)(38 * k), (int)(11 * k), searchBox.Width - (int)(38 * k) - (int)(14 * k), search.PreferredHeight);
+        search.SetBounds(FieldW + (int)(38 * k), (int)(11 * k), searchBox.Width - FieldW - (int)(38 * k) - (int)(14 * k), search.PreferredHeight);
         searchBox.Controls.Add(search);
         searchBox.Paint += PaintSearch;
-        searchBox.MouseDown += (_, _) => search.Focus();
+        searchBox.MouseDown += (_, e) => { if (e.X < FieldW) ShowFieldMenu(); else search.Focus(); };
+        searchBox.MouseMove += (_, e) => searchBox.Cursor = e.X < FieldW ? Cursors.Hand : Cursors.IBeam;
         search.GotFocus += (_, _) => searchBox.Invalidate();
         search.LostFocus += (_, _) => searchBox.Invalidate();
-        search.TextChanged += (_, _) => view.SetQuery(search.Text);
+        search.TextChanged += (_, _) => view.SetQuery(search.Text, by);
         addButton.Font = new Font(ff, 10f, FontStyle.Bold);
         var ts = TextRenderer.MeasureText(addButton.Text, addButton.Font, Size.Empty, TextFormatFlags.NoPadding);
         addButton.Size = new Size(ts.Width + (int)(32 * k), ts.Height + (int)(14 * k)); // 글자 크기에 맞춘다
@@ -54,6 +61,8 @@ internal sealed class ReferenceLibraryPage : Panel
         head.Controls.Add(strip);
         head.Controls.Add(searchBox);
         head.Controls.Add(addButton);
+        head.Controls.Add(fullButton);
+        fullButton.Click += (_, _) => FullScreenRequested?.Invoke();
         head.Resize += (_, _) => LayoutHead();
 
         body.Padding = new Padding((int)(24 * k), (int)(4 * k), (int)(24 * k), (int)(12 * k));
@@ -71,8 +80,10 @@ internal sealed class ReferenceLibraryPage : Panel
     private void LayoutHead()
     {
         double k = DeviceDpi / 96.0;
-        searchBox.Location = new Point(head.Width - searchBox.Width - (int)(24 * k), (int)(18 * k));
-        addButton.Location = new Point(head.Width - addButton.Width - (int)(24 * k), searchBox.Bottom + (int)(10 * k)); // 검색칸 바로 밑, 오른쪽 끝에 맞춤
+        fullButton.SetBounds(head.Width - (int)(24 * k) - (int)(40 * k), (int)(8 * k), (int)(40 * k), (int)(40 * k)); // 오른쪽 위 구석(옆에는 아무것도 두지 않는다)
+        searchBox.Location = new Point(head.Width - (int)(24 * k) - searchBox.Width, fullButton.Bottom + (int)(10 * k)); // 그 밑
+        addButton.Location = new Point(searchBox.Right - addButton.Width, searchBox.Bottom + (int)(10 * k)); // 검색칸 바로 밑, 오른쪽 끝에 맞춤
+        strip.Top = fullButton.Bottom + (int)(10 * k); // 작품 동그라미도 전체 화면 버튼 밑으로
         strip.Width = Math.Max(0, searchBox.Left - strip.Left - (int)(16 * k));
     }
 
@@ -154,8 +165,22 @@ internal sealed class ReferenceLibraryPage : Panel
         search.ForeColor = pal.Fore;
         strip.SetPalette(pal);
         addButton.SetPalette(pal);
+        fullButton.BackColor = pal.Main; // 도서관 바탕색과 똑같이(주변에 다른 색 네모가 비치지 않게)
+        fullButton.SetPalette(pal);
         view.SetPalette(pal);
         searchBox.Invalidate();
+    }
+
+    private void ShowFieldMenu()
+    {
+        var menu = new ContextMenuStrip { Font = search.Font };
+        foreach (var name in new[] { "전체", "제목", "내용", "글쓴이" })
+        {
+            var item = new ToolStripMenuItem(name) { Checked = name == by };
+            item.Click += (_, _) => { by = name; search.PlaceholderText = by switch { "제목" => "제목으로 찾기", "내용" => "내용으로 찾기", "글쓴이" => "글쓴이로 찾기", _ => "제목 · 내용 · 글쓴이로 찾기" }; view.SetQuery(search.Text, by); searchBox.Invalidate(); };
+            menu.Items.Add(item);
+        }
+        menu.Show(searchBox, new Point(0, searchBox.Height + 2));
     }
 
     private void PaintSearch(object? s, PaintEventArgs e)
@@ -167,8 +192,12 @@ internal sealed class ReferenceLibraryPage : Panel
         using (var path = LibraryPalette.Rounded(r, searchBox.Height / 2f))
         using (var fill = new SolidBrush(p.Card))
         using (var pen = new Pen(search.Focused ? p.Accent : p.Line, search.Focused ? 1.6f : 1f)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
+        double k = DeviceDpi / 96.0;
+        TextRenderer.DrawText(g, by + "  ▾", search.Font, new Rectangle((int)(14 * k), 0, FieldW - (int)(14 * k), searchBox.Height), p.Fore,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        using (var lp = new Pen(p.Line)) g.DrawLine(lp, FieldW, (int)(9 * k), FieldW, searchBox.Height - (int)(9 * k)); // 기준 칸과 검색칸 사이 줄
         using var icon = new Font(MainForm.IconFontName(), 11f);
-        TextRenderer.DrawText(g, "", icon, new Rectangle((int)(10 * DeviceDpi / 96.0), 0, (int)(26 * DeviceDpi / 96.0), searchBox.Height), p.Dim,
+        TextRenderer.DrawText(g, "", icon, new Rectangle(FieldW + (int)(10 * k), 0, (int)(26 * k), searchBox.Height), p.Dim,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 }

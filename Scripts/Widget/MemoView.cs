@@ -54,6 +54,7 @@ internal sealed class MemoView : Control
     private readonly Dictionary<string, List<MemoTrashEntry>> trashes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<MemoNote, string> owners = new(); // 메모 → 그 메모가 저장된 폴더(가장 최근에 모은 것)
     private readonly RichTextBox preview;
+    private readonly StickyScrollBar previewBar; // 메모 창과 같은, 글을 가리지 않는 가는 스크롤 막대(기본 스크롤바는 화면 밖으로 밀어 낸다)
     private ContextMenuStrip? menu;
 
     public MemoView()
@@ -62,6 +63,9 @@ internal sealed class MemoView : Control
         Font = new Font(NovelStore.UiFontFamily, 10f);
         preview = new RichTextBox { ReadOnly = true, BorderStyle = BorderStyle.None, Visible = false, DetectUrls = false, TabStop = false, Font = new Font(NovelStore.UiFontFamily, 10.5f) };
         Controls.Add(preview);
+        previewBar = new StickyScrollBar(preview) { Visible = false };
+        Controls.Add(previewBar);
+        previewBar.BringToFront();
         AllowDrop = true;
         holdTimer.Tick += (_, _) => HoldFired();
         MemoStore.Changed += OnStoreChanged;
@@ -329,10 +333,12 @@ internal sealed class MemoView : Control
             var (body, _, _) = StickyColors.Of(m.Color);
             preview.BackColor = body;
             preview.ForeColor = StickyColors.Text(m.Color);
+            previewBar.Colors(body, StickyColors.Text(m.Color));
             try { if (!string.IsNullOrEmpty(m.Rtf)) preview.Rtf = m.Rtf; else preview.Text = m.Text; }
             catch { preview.Text = m.Text; }
         }
         preview.Visible = m != null;
+        previewBar.Visible = m != null;
         LayoutParts();
     }
 
@@ -340,9 +346,15 @@ internal sealed class MemoView : Control
 
     private int SideW => mainMode ? S(210) : S(184); // 메인 모드는 "소설메모N · 작품 이름"이 들어가서 조금 넓게
     private int Gap => S(16);
-    private int PreviewW => mainMode ? Math.Clamp((int)(Width * 0.22), S(170), S(260)) : Width < S(840) ? S(180) : Math.Clamp((int)(Width * 0.32), S(220), S(320)); // 넓으면 새 메모 창의 폭(320)과 같다
+    // 미리보기 메모지를 끌어서 바꾼 크기(0 = 자동). 다음에 열어도 이어지도록 static.
+    private static int userW, userH;
+    private int resizeEdge; // 1 왼쪽, 2 아래, 3 모서리(끄는 중)
+    private Point resizeDown; private Size resizeStart;
+    private int AutoPreviewW => mainMode ? Math.Clamp((int)(Width * 0.22), S(170), S(260)) : Width < S(840) ? S(180) : Math.Clamp((int)(Width * 0.32), S(220), S(320)); // 넓으면 새 메모 창의 폭(320)과 같다
+    private int MaxPreviewW => Math.Max(S(180), Width - SideW - S(120) - Gap * 2 - S(16));
+    private int PreviewW => userW > 0 ? Math.Clamp(userW, S(160), MaxPreviewW) : AutoPreviewW;
     private Rectangle TableRect => new(SideW + Gap, 0, Math.Max(S(120), Width - SideW - PreviewW - Gap * 2 - S(16)), BodyH);
-    private Rectangle PreviewRect => new(Width - PreviewW - S(16), 0, PreviewW, Math.Min(BodyH, PreviewW * 340 / 320)); // 오른쪽 끝에서 띄운다. 모양은 새 메모 창(320×340)과 같다
+    private Rectangle PreviewRect => new(Width - PreviewW - S(16), 0, PreviewW, userH > 0 ? Math.Min(BodyH, Math.Max(userH, S(140))) : Math.Min(BodyH, PreviewW * 340 / 320)); // 오른쪽 끝에서 띄운다. 모양은 새 메모 창(320×340)과 같다
     private int HeaderH => S(40);
     private int RowH => S(44);
     private int TitleH => S(44);
@@ -353,8 +365,15 @@ internal sealed class MemoView : Control
     private void LayoutParts()
     {
         var r = PreviewRect;
-        preview.Bounds = new Rectangle(r.X + S(16), r.Y + S(16) + TitleH, Math.Max(10, r.Width - S(16) - S(10)), Math.Max(10, r.Height - S(32) - TitleH));
-        preview.RightMargin = Math.Max(1, preview.Width - SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) - S(14)); // 글과 스크롤바 사이를 띄운다; // 스크롤바가 없어도 그 폭만큼 오른쪽을 비워 둔다(있을 때와 글이 접히는 자리가 같게)
+        // 기본 스크롤바가 있는 자리만큼 상자를 오른쪽으로 더 늘려 창 영역에서 잘라 내고(안 보인다), 그 자리에 메모 색에 어울리는 가는 막대를 둔다. 글은 막대와 간격을 두고 줄을 바꾼다.
+        int sb = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
+        int vw = Math.Max(10, r.Width - S(16) - S(10)), ph = Math.Max(10, r.Height - S(32) - TitleH);
+        preview.Bounds = new Rectangle(r.X + S(16), r.Y + S(16) + TitleH, vw + sb, ph);
+        preview.Region?.Dispose();
+        preview.Region = new Region(new Rectangle(0, 0, vw, ph));
+        preview.RightMargin = Math.Max(1, vw - S(12) - S(8));
+        previewBar.SetBounds(preview.Left + vw - S(12), preview.Top, S(12), ph);
+        previewBar.BringToFront();
         ClampOffset();
     }
 
@@ -443,9 +462,31 @@ internal sealed class MemoView : Control
 
     // ───────── 입력 ─────────
 
+    /// <summary>미리보기 메모지의 왼쪽 · 아래 가장자리(1 · 2 · 3=모서리), 아니면 0.</summary>
+    private int EdgeAt(Point pt)
+    {
+        var pr = PreviewRect; int g = S(7);
+        bool inY = pt.Y >= pr.Y && pt.Y <= pr.Bottom + g, inX = pt.X >= pr.X - g && pt.X <= pr.Right;
+        if (!inX || !inY) return 0;
+        bool left = pt.X <= pr.X + g, bottom = pt.Y >= pr.Bottom - g;
+        return left && bottom ? 3 : left ? 1 : bottom ? 2 : 0;
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (resizeEdge != 0)
+        {
+            if (e.Button != MouseButtons.Left) { resizeEdge = 0; return; }
+            if ((resizeEdge & 1) != 0) userW = Math.Clamp(resizeStart.Width - (e.X - resizeDown.X), S(160), MaxPreviewW);
+            if ((resizeEdge & 2) != 0) userH = Math.Min(BodyH, Math.Max(resizeStart.Height + (e.Y - resizeDown.Y), S(140)));
+            if (userW <= 0) userW = PreviewW;
+            if (userH <= 0) userH = PreviewRect.Height;
+            LayoutParts(); Invalidate();
+            return;
+        }
+        int edge = EdgeAt(e.Location);
+        if (edge != 0 && e.Button == MouseButtons.None) { Cursor = edge == 3 ? Cursors.SizeNESW : edge == 1 ? Cursors.SizeWE : Cursors.SizeNS; return; }
         if (sweeping && e.Button == MouseButtons.Left) { Sweep(e.Location); return; }
         if (e.Button == MouseButtons.Left && downRow >= 0 && !held)
         {
@@ -489,6 +530,11 @@ internal sealed class MemoView : Control
     {
         base.OnMouseDown(e);
         Focus();
+        if (e.Button == MouseButtons.Left && EdgeAt(e.Location) is int edge0 and not 0)
+        {
+            resizeEdge = edge0; resizeDown = e.Location; resizeStart = PreviewRect.Size; downRow = -1;
+            return;
+        }
         held = false;
         int r = RowAt(e.Location);
         if (e.Button == MouseButtons.Left && r >= 0 && !TrashRect(RowRect(r)).Contains(e.Location))
@@ -605,6 +651,7 @@ internal sealed class MemoView : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (resizeEdge != 0) { resizeEdge = 0; return; }
         holdTimer.Stop();
         downRow = -1;
         sweeping = false;
@@ -801,6 +848,9 @@ internal sealed class MemoView : Control
             using var bold = new Font(Font.FontFamily, 12f, FontStyle.Bold);
             TextRenderer.DrawText(g, TitleOf(sel0), bold, new Rectangle(pr.X + S(16), pr.Y + S(14), pr.Width - S(32), TitleH - S(8)), StickyColors.Text(sel0.Color), F);
         }
+        // 왼쪽 아래 모서리: 끌어서 크기를 바꿀 수 있다는 표시
+        using var gp = new Pen(Themes.Blend(paper, Color.Black, 0.35f), Math.Max(1f, S(1)));
+        for (int k = 1; k <= 3; k++) g.DrawLine(gp, pr.X + S(5), pr.Bottom - S(6) - k * S(4), pr.X + S(5) + k * S(4), pr.Bottom - S(6));
     }
 }
 

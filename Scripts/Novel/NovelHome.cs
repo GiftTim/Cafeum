@@ -34,7 +34,7 @@ internal sealed class NovelHome : Panel
     /// <summary>오른쪽 위의 전체 화면 버튼.</summary>
     public event Action? FullScreenRequested;
     private readonly FullScreenButton fullButton = new();
-    public void SetFullScreenIcon(bool on) { fullButton.On = on; schedule.SetFullScreenIcon(on); }
+    public void SetFullScreenIcon(bool on) { fullButton.On = on; schedule.SetFullScreenIcon(on); refPage.SetFullScreenIcon(on); }
 
     /// <summary>[스케줄러]를 열고 닫는다(열면 서재 목록 대신 달력이 보인다).</summary>
     private void ShowSchedule(bool on)
@@ -135,6 +135,7 @@ internal sealed class NovelHome : Panel
         refPage.SetVault(vaultPath);
         refPage.OpenRequested += path => ReferenceOpenRequested?.Invoke(path);
         refPage.PipRequested += path => ReferencePipRequested?.Invoke(path);
+        refPage.FullScreenRequested += () => FullScreenRequested?.Invoke();
         schedule.FullScreenRequested += () => FullScreenRequested?.Invoke();
 
         brand = new SidebarBrand { ShowToggle = false }; // 사이드바는 접지 않는다

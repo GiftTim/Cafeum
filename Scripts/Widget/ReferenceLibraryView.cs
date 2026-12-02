@@ -136,7 +136,14 @@ internal sealed class ReferenceLibraryView : Control
         Invalidate();
     }
 
-    public void SetQuery(string q) { q = q.Trim(); if (q == query) return; query = q; offset = 0; Invalidate(); }
+    private string queryBy = "전체"; // 전체 · 제목 · 내용 · 글쓴이
+    private readonly Dictionary<string, string> authorCache = new(), contentCache = new();
+
+    public void SetQuery(string q, string by = "전체") { q = q.Trim(); if (q == query && by == queryBy) return; query = q; queryBy = by; offset = 0; Invalidate(); }
+
+    private string AuthorOf(string path) { if (!authorCache.TryGetValue(path, out var a)) authorCache[path] = a = Directory.Exists(path) ? "" : LibraryShelf.AuthorOf(path); return a; }
+    private string ContentOf(string path) { if (!contentCache.TryGetValue(path, out var c)) contentCache[path] = c = Directory.Exists(path) ? "" : LibraryShelf.ReadText(path); return c; }
+    private static bool Has(string s, string q) => s.Contains(q, StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>위쪽 동그라미에서 고른 작품(null이면 전체).</summary>
     public void SetNovel(string? novelDir)
@@ -149,7 +156,12 @@ internal sealed class ReferenceLibraryView : Control
     private static bool SameDir(string? a, string? b) => a != null && b != null && string.Equals(a.TrimEnd('\\', '/'), b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
     private static bool SamePath(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private bool Matches(Item i) => query.Length == 0 || i.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) || i.Novel.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+    private bool Matches(Item i) =>
+        query.Length == 0
+        || (queryBy is "전체" or "제목" && Has(i.Name, query))
+        || (queryBy == "전체" && Has(i.Novel, query))
+        || (queryBy is "전체" or "글쓴이" && Has(AuthorOf(i.Path), query))
+        || (queryBy is "전체" or "내용" && Has(ContentOf(i.Path), query));
 
     private IEnumerable<Item> Files()
     {
@@ -184,7 +196,7 @@ internal sealed class ReferenceLibraryView : Control
             foreach (var f in folders)
             {
                 var kids = libItems.Where(i => SameDir(Path.GetDirectoryName(i.Path), f.Path) && Matches(i)).ToList();
-                bool nameHit = query.Length == 0 || f.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+                bool nameHit = query.Length == 0 || (queryBy is "전체" or "제목" && Has(f.Name, query));
                 if (!nameHit && kids.Count == 0) continue;
                 rows.Add(f);
                 if (expanded.Contains(f.Path) || (query.Length > 0 && kids.Count > 0)) rows.AddRange(SortItems(kids).Select(k => k with { Child = true }));
