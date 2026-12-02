@@ -19,7 +19,7 @@ internal sealed class ReferenceLibraryView : Control
     private enum Row { File, Folder }
 
     /// <summary>NovelDir이 ""이면 도서관 서가의 자료/목록, 아니면 그 작품의 참고 자료.</summary>
-    private sealed record Item(string Path, string NovelDir, string Novel, string Name, string Kind, long Size, string State, bool Fav, double Progress, DateTime Modified, Row Type = Row.File, bool Child = false)
+    private sealed record Item(string Path, string NovelDir, string Novel, string Name, string Kind, long Size, string State, bool Fav, double Progress, DateTime Modified, Row Type = Row.File, bool Child = false, bool Loan = false)
     {
         public bool Lib => NovelDir.Length == 0;
     }
@@ -103,7 +103,7 @@ internal sealed class ReferenceLibraryView : Control
                     long size = 0; DateTime mod = DateTime.MinValue;
                     try { var fi = new FileInfo(f); size = fi.Length; mod = fi.LastWriteTime; } catch { }
                     double prog = AppShared.Library.Find(f)?.Progress ?? 0;
-                    nov.Add(new Item(f, dir, title, name, RefList.Kind(f), size, state, fav, prog, mod));
+                    nov.Add(new Item(f, dir, title, name, RefList.Kind(f), size, state, fav, prog, mod, Loan: meta.RefLoans?.ContainsKey(name) == true));
                 }
             }
             string root = LibraryShelf.RootOf(vault);
@@ -161,7 +161,7 @@ internal sealed class ReferenceLibraryView : Control
     private List<Item> SortItems(IEnumerable<Item> items)
     {
         var q = items.ToList();
-        if (sortCol < 0) return q;
+        if (sortCol < 0) return q.OrderBy(i => Path.GetFileNameWithoutExtension(i.Name), NaturalStringComparer.Instance).ToList(); // 정렬을 고르지 않으면 이름 순서(도서관 · 작품 구분 없이)
         IOrderedEnumerable<Item> o = sortCol switch
         {
             0 => sortAsc ? q.OrderByDescending(i => i.Fav) : q.OrderBy(i => i.Fav), // ★ 오름차순 = 즐겨찾기가 위로
@@ -169,6 +169,7 @@ internal sealed class ReferenceLibraryView : Control
             2 => sortAsc ? q.OrderBy(i => i.Kind, StringComparer.CurrentCulture) : q.OrderByDescending(i => i.Kind, StringComparer.CurrentCulture),
             3 => sortAsc ? q.OrderBy(i => i.Size) : q.OrderByDescending(i => i.Size),
             4 => sortAsc ? q.OrderBy(i => i.Progress) : q.OrderByDescending(i => i.Progress),
+            6 => sortAsc ? q.OrderBy(i => i.Novel, NaturalStringComparer.Instance) : q.OrderByDescending(i => i.Novel, NaturalStringComparer.Instance),
             _ => sortAsc ? q.OrderBy(i => i.Modified) : q.OrderByDescending(i => i.Modified),
         };
         return o.ToList();
@@ -303,27 +304,30 @@ internal sealed class ReferenceLibraryView : Control
     // ───────── 자리 ─────────
 
     private int HeaderH => S(40);
-    private int RowH => S(46);
+    private int RowH => S(56);
     private bool Selecting => checkedPaths.Count > 0;
     private Rectangle TableRect => new(0, 0, Math.Max(S(120), Width), Math.Max(10, Height));
 
-    private sealed record Cols(int Star, int Mod, int Progress, int Size, int Kind, int TitleW, int TitleX);
+    private sealed record Cols(int Star, int Cover, int Holder, int Mod, int Progress, int Size, int Kind, int TitleW, int TitleX);
 
-    private const int WStar = 60, WMod = 112, WProg = 70, WSize = 90, WKind = 100;
+    private const int WStar = 60, WCover = 72, WHolder = 150, WMod = 112, WProg = 70, WSize = 90, WKind = 100;
 
-    /// <summary>표의 열 자리: ★은 맨 왼쪽, 나머지는 오른쪽 끝에서부터. 좁으면 종류 → 크기 → 진행 순서로 뺀다.</summary>
+    /// <summary>표의 열 자리: ★ · 표지는 맨 왼쪽, 나머지는 오른쪽 끝에서부터. 좁으면 종류 → 크기 → 진행 → 위치 순서로 뺀다(제목은 좁아져도 150은 남긴다).</summary>
     private Cols ColumnsFor(Rectangle tr)
     {
-        int star = tr.X;
-        int titleX = star + S(WStar);
-        int avail = tr.Width - S(WStar) - S(WMod) - S(180); // 제목에 최소한 남겨 둘 폭을 뺀 나머지
-        bool prog = avail >= S(WProg), size = avail >= S(WProg) + S(WSize), kind = avail >= S(WProg) + S(WSize) + S(WKind);
+        int star = tr.X, cover = star + S(WStar), titleX = cover + S(WCover);
+        int avail = tr.Width - S(WStar) - S(WCover) - S(WMod) - S(150);
+        bool holder = avail >= S(WHolder); if (holder) avail -= S(WHolder);
+        bool prog = avail >= S(WProg); if (prog) avail -= S(WProg);
+        bool size = avail >= S(WSize); if (size) avail -= S(WSize);
+        bool kind = avail >= S(WKind);
         int x = tr.Right;
         int mod = x -= S(WMod);
         int progress = prog ? (x -= S(WProg)) : -1;
         int sizeX = size ? (x -= S(WSize)) : -1;
         int kindX = kind ? (x -= S(WKind)) : -1;
-        return new Cols(star, mod, progress, sizeX, kindX, Math.Max(10, x - titleX - S(12)), titleX);
+        int holderX = holder ? (x -= S(WHolder)) : -1;
+        return new Cols(star, cover, holderX, mod, progress, sizeX, kindX, Math.Max(10, x - titleX - S(12)), titleX);
     }
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); ClampOffset(); }
@@ -339,7 +343,9 @@ internal sealed class ReferenceLibraryView : Control
         if (c.Progress >= 0 && pt.X >= c.Progress) return 4;
         if (c.Size >= 0 && pt.X >= c.Size) return 3;
         if (c.Kind >= 0 && pt.X >= c.Kind) return 2;
-        return pt.X < c.TitleX ? 0 : 1;
+        if (c.Holder >= 0 && pt.X >= c.Holder) return 6;
+        if (pt.X < c.Cover) return 0;
+        return pt.X < c.TitleX ? -1 : 1; // 표지 머리는 정렬 없음
     }
 
     private Rectangle RowRect(int i) => new(TableRect.X, HeaderH + i * RowH - offset, TableRect.Width, RowH);
@@ -354,7 +360,7 @@ internal sealed class ReferenceLibraryView : Control
     private int PartAt(Point pt)
     {
         var c = ColumnsFor(TableRect);
-        return pt.X < c.TitleX ? PartStar : 0;
+        return pt.X < c.Cover ? PartStar : 0;
     }
 
     // ───────── 입력 ─────────
@@ -457,7 +463,7 @@ internal sealed class ReferenceLibraryView : Control
         {
             // 머리를 누르면 그 열로 정렬하고, 같은 열을 다시 누르면 위아래(오름 · 내림)가 바뀐다
             if (sortCol == h) sortAsc = !sortAsc;
-            else { sortCol = h; sortAsc = h is 0 or 1 or 2; } // 제목 · 종류는 가나다 순부터, ★은 즐겨찾기가 위로, 크기 · 진행 · 수정일은 큰 것(최근)부터
+            else { sortCol = h; sortAsc = h is 0 or 1 or 2 or 6; } // 제목 · 종류는 가나다 순부터, ★은 즐겨찾기가 위로, 크기 · 진행 · 수정일은 큰 것(최근)부터
             offset = 0;
             Invalidate();
             return;
@@ -625,6 +631,38 @@ internal sealed class ReferenceLibraryView : Control
 
     private static string SizeText(long b) => b >= 1 << 20 ? $"{b / 1048576.0:0.#}MB" : b >= 1 << 10 ? $"{b / 1024.0:0}KB" : $"{b}B";
 
+    /// <summary>표지 칸: 이미지 자료는 작은 그림으로, 그 밖은 종류 아이콘을 담은 둥근 칸.</summary>
+    private void DrawCover(Graphics g, Item it, Cols c, Rectangle r, Font icon)
+    {
+        int w = S(38), h = S(46);
+        var cr = new Rectangle(c.Cover + (S(WCover) - w) / 2, r.Y + (r.Height - h) / 2, w, h);
+        using var cp = LibraryPalette.Rounded(cr, S(6));
+        var th = CoverThumbs.Get(it.Path);
+        if (th != null)
+        {
+            var st = g.Save(); g.SetClip(cp, CombineMode.Intersect);
+            g.DrawImage(th, cr); g.Restore(st);
+            using var bp = new Pen(p!.Line); g.DrawPath(bp, cp);
+        }
+        else
+        {
+            using var tb = new SolidBrush(p!.AccentSoft); g.FillPath(tb, cp);
+            TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, cr, p.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+    }
+
+    /// <summary>위치 칸의 알약: 도서관 자료는 "도서관"(강조색), 작품이 가진 참고 자료(빌려 간 것 포함)는 그 작품 이름(옅은 회색). 어느 자료든 결국 도서관 것이라 따로 색을 두지 않는다.</summary>
+    private void DrawHolder(Graphics g, Item it, Cols c, Rectangle r, Font small)
+    {
+        int w = S(WHolder);
+        int cw = Math.Min(w - S(14), TextRenderer.MeasureText(it.Novel, small, Size.Empty, TextFormatFlags.NoPadding).Width + S(24));
+        var chip = new Rectangle(c.Holder + (w - cw) / 2, r.Y + (r.Height - S(26)) / 2, cw, S(26));
+        Color back = it.Lib ? p!.AccentSoft : Themes.Blend(p!.Main, p.Fore, 0.07f);
+        Color fore = it.Lib ? p.Accent : p.Dim;
+        using (var pp = LibraryPalette.Rounded(chip, chip.Height / 2)) using (var pb = new SolidBrush(back)) g.FillPath(pb, pp);
+        TextRenderer.DrawText(g, it.Novel, small, chip, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -660,6 +698,7 @@ internal sealed class ReferenceLibraryView : Control
             using (var pen = new Pen(line)) g.DrawLine(pen, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
 
             int tx = c.TitleX + S(6) + (it.Child ? S(26) : 0); // 목록 안의 자료는 한 칸 들여 쓴다
+            if (it.Type == Row.File) DrawCover(g, it, c, r, icon); // 표지(이미지는 작은 그림, 그 밖은 종류 아이콘 칸)
             if (it.Type == Row.Folder)
             {
                 // 펼침 표시(▾ 펼침 · ▸ 접힘) + 목록 아이콘 + 이름
@@ -697,6 +736,7 @@ internal sealed class ReferenceLibraryView : Control
             // 제목은 왼쪽 정렬(아이콘 + 이름, 길면 줄임표), 나머지 열은 머리줄처럼 가운데
             TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, new Rectangle(tx, r.Y, S(22), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             TextRenderer.DrawText(g, Path.GetFileNameWithoutExtension(it.Name), Font, new Rectangle(tx + S(30), r.Y, Math.Max(10, c.TitleX + c.TitleW - tx - S(30)), r.Height), p.Fore, F);
+            if (c.Holder >= 0) DrawHolder(g, it, c, r, small);
             if (c.Kind >= 0) TextRenderer.DrawText(g, it.Kind, small, new Rectangle(c.Kind, r.Y, S(WKind), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             if (c.Size >= 0) TextRenderer.DrawText(g, SizeText(it.Size), small, new Rectangle(c.Size, r.Y, S(WSize), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             if (c.Progress >= 0) TextRenderer.DrawText(g, it.Progress > 0.001 ? $"{(int)Math.Round(it.Progress * 100)}%" : "—", small, new Rectangle(c.Progress, r.Y, S(WProg), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
@@ -731,7 +771,9 @@ internal sealed class ReferenceLibraryView : Control
             TextRenderer.DrawText(g, "", starFont, new Rectangle(c.Star, 0, S(WStar), HeaderH), sortCol == 0 ? p.Fore : p.Dim, F | TextFormatFlags.HorizontalCenter);
             if (sortCol == 0) SortArrow(c.Star + S(WStar) / 2f + S(18));
         }
+        Head(99, "표지", c.Cover, S(WCover));
         Head(1, "제목", c.TitleX, c.TitleW);
+        if (c.Holder >= 0) Head(6, "위치", c.Holder, S(WHolder));
         if (c.Kind >= 0) Head(2, "종류", c.Kind, S(WKind));
         if (c.Size >= 0) Head(3, "크기", c.Size, S(WSize));
         if (c.Progress >= 0) Head(4, "진행", c.Progress, S(WProg));

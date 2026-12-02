@@ -80,38 +80,38 @@ internal sealed class ReferenceLibraryPage : Panel
 
     private void ShowAddMenu()
     {
-        var m = new ContextMenuStrip();
-        MenuGuard.Attach(m);
-        m.Items.Add("소설 넣기 (파일 고르기)", null, (_, _) => BeginInvoke(AddBooks));
-        m.Items.Add("목록 넣기 (새 목록 만들기)", null, (_, _) => BeginInvoke(AddList));
-        m.Closed += (_, _) => BeginInvoke(m.Dispose);
-        m.Show(addButton, new Point(0, addButton.Height + 2));
+        if (p == null) return;
+        var panel = new AddMenuPanel(p);
+        panel.Add("책 추가하기", "파일이나 폴더를 골라 도서관에 넣어요", PurpleIcons.Book(48, p.Accent), () => BeginInvoke(AddBooks));
+        panel.Add("새 목록 만들기", "책을 나눠 담을 폴더를 만들어요", PurpleIcons.Folder(48, p.Accent), () => BeginInvoke(AddList));
+        panel.Size = panel.Measure();
+        var dd = new ToolStripDropDown { Padding = Padding.Empty, BackColor = p.Card, AutoSize = true };
+        MenuGuard.Attach(dd);
+        dd.Items.Add(new ToolStripControlHost(panel) { Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = panel.Size });
+        panel.Chosen += () => dd.Close();
+        dd.Closed += (_, _) => BeginInvoke(() => { dd.Dispose(); });
+        dd.Show(addButton, new Point(addButton.Width - panel.Width, addButton.Height + (int)(4 * DeviceDpi / 96.0))); // 버튼 오른쪽 끝에 맞춰 바로 밑에
     }
 
-    /// <summary>소설 · 그림 넣기: 위에서 작품 동그라미를 골랐으면 그 작품의 [참고 자료]에, 아니면 도서관(들어가 있는 목록 · 맨 위)에 복사해 넣는다.</summary>
+    /// <summary>책 추가하기: 파일과 폴더를 한 창에서 함께 고른다. 위에서 작품 동그라미를 골랐으면 그 작품의 [참고 자료]에(폴더는 안의 파일을 모두),
+    /// 아니면 도서관(들어가 있는 목록 · 맨 위)에 넣는다 — 도서관에서는 폴더가 같은 이름의 목록이 된다.</summary>
     private void AddBooks()
     {
         if (vault.Length == 0) return;
         string? novel = strip.Selected == NovelCircleStrip.LibraryKey ? null : strip.Selected;
-        using var dlg = new OpenFileDialog
-        {
-            Title = novel != null ? "소설 넣기 — " + Path.GetFileName(novel.TrimEnd('\\', '/')) : "소설 넣기 — 도서관",
-            Multiselect = true,
-            Filter = "소설 · 그림 (" + string.Join(";", NovelStore.ReferenceExtensions.Select(e => "*" + e)) + ")|" + string.Join(";", NovelStore.ReferenceExtensions.Select(e => "*" + e)) +
-                     "|소설 (*.txt;*.md;*.epub;*.hwp;*.hwpx)|*.txt;*.md;*.markdown;*.epub;*.hwp;*.hwpx|만화 (*.zip;*.cbz)|*.zip;*.cbz|PDF (*.pdf)|*.pdf|이미지|*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.webp",
-        };
-        if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK) return;
+        string where = novel != null ? "'" + Path.GetFileName(novel.TrimEnd('\\', '/')) + "' 작품의 참고 자료" : "도서관";
+        using var dlg = new AddSourcesDialog($"책 추가하기 — {where}", novel != null ? "파일과 폴더를 함께 골라 이 작품의 참고 자료로 복사해 넣어요(폴더는 안의 파일을 모두)." : "파일과 폴더를 함께 골라 도서관에 넣어요. 파일은 도서관(펼쳐 둔 목록이 있으면 그 목록)에, 폴더는 같은 이름의 목록이 되어 들어가요.");
+        if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK || dlg.Paths.Count == 0) return;
         try
         {
-            var files = dlg.FileNames.Where(f => NovelStore.ReferenceExtensions.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
-            if (novel != null) NovelStore.AddReferences(novel, files);
-            else LibraryShelf.AddFiles(view.CurrentShelfDir, files);
+            if (novel != null) NovelStore.AddReferences(novel, NovelStore.ExpandReferenceSources(novel, dlg.Paths));
+            else LibraryShelf.ImportExternal(vault, view.CurrentShelfDir, dlg.Paths);
         }
         catch (Exception ex) { MessageBox.Show(FindForm(), $"넣지 못했어요: {ex.Message}", AppShared.AppDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         view.Reload();
     }
 
-    /// <summary>목록 넣기: 도서관에 새 목록(폴더)을 만든다. 그 안에 소설 · 그림을 나눠 담는다.</summary>
+    /// <summary>새 목록 만들기: 도서관에 새 목록(폴더)을 만든다. 그 안에 소설 · 그림을 나눠 담는다.</summary>
     private void AddList()
     {
         if (vault.Length == 0) return;
@@ -372,5 +372,77 @@ internal sealed class NovelCircleStrip : Control
         float c = (1 - Math.Abs(2 * l - 1)) * s, x = c * (1 - Math.Abs(h / 60f % 2 - 1)), m = l - c / 2;
         (float r, float g, float b) = h < 60 ? (c, x, 0f) : h < 120 ? (x, c, 0f) : h < 180 ? (0f, c, x) : h < 240 ? (0f, x, c) : h < 300 ? (x, 0f, c) : (c, 0f, x);
         return Color.FromArgb((int)((r + m) * 255), (int)((g + m) * 255), (int)((b + m) * 255));
+    }
+}
+
+/// <summary>[+ 추가하기] 메뉴: 항목마다 둥근 아이콘 칸 + 굵은 이름 + 작은 설명. 올려 둔 항목은 옅은 바탕이 깔린다.</summary>
+internal sealed class AddMenuPanel : Control
+{
+    private sealed record Row(string Title, string Sub, Bitmap Icon, Action Click);
+    private readonly List<Row> rows = new();
+    private readonly LibraryPalette p;
+    private int hot = -1;
+
+    /// <summary>항목을 눌렀다(메뉴를 닫으라는 뜻).</summary>
+    public event Action? Chosen;
+
+    public AddMenuPanel(LibraryPalette pal)
+    {
+        p = pal;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Cursor = Cursors.Hand;
+        Font = new Font(NovelStore.UiFontFamily, 10.5f, FontStyle.Bold);
+    }
+
+    private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
+    private int RowH => S(64);
+
+    public void Add(string title, string sub, Bitmap icon, Action click) => rows.Add(new Row(title, sub, icon, click));
+
+    public Size Measure() => new(S(300), rows.Count * RowH + S(16));
+
+    private Rectangle RowRect(int i) => new(S(8), S(8) + i * RowH, Width - S(16), RowH - S(4));
+
+    protected override void Dispose(bool disposing) { if (disposing) { foreach (var r in rows) r.Icon.Dispose(); Font.Dispose(); } base.Dispose(disposing); }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int h = -1;
+        for (int i = 0; i < rows.Count; i++) if (RowRect(i).Contains(e.Location)) h = i;
+        if (h != hot) { hot = h; Invalidate(); }
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = -1; Invalidate(); }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Left || hot < 0) return;
+        var click = rows[hot].Click;
+        Chosen?.Invoke();
+        click();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(p.Card);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        using var subFont = new Font(Font.FontFamily, 9f);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = RowRect(i);
+            if (i == hot) { using var path = LibraryPalette.Rounded(r, S(10)); using var b = new SolidBrush(Themes.Blend(p.Card, p.Accent, p.Dark ? 0.18f : 0.09f)); g.FillPath(b, path); }
+            int tile = S(44);
+            var tr = new Rectangle(r.X + S(10), r.Y + (r.Height - tile) / 2, tile, tile);
+            using (var tp = LibraryPalette.Rounded(tr, S(12))) using (var tb = new SolidBrush(p.AccentSoft)) g.FillPath(tb, tp);
+            int ic = S(24);
+            g.DrawImage(rows[i].Icon, new Rectangle(tr.X + (tile - ic) / 2, tr.Y + (tile - ic) / 2, ic, ic));
+            int tx = tr.Right + S(12);
+            TextRenderer.DrawText(g, rows[i].Title, Font, new Rectangle(tx, r.Y + S(8), r.Right - tx - S(8), S(24)), p.Fore, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, rows[i].Sub, subFont, new Rectangle(tx, r.Y + S(32), r.Right - tx - S(8), S(20)), p.Dim, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
     }
 }

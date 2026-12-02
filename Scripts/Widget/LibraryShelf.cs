@@ -121,6 +121,37 @@ internal static class LibraryShelf
     public static bool IsInList(string vault, string path) =>
         IsUnder(path, RootOf(vault)) && !string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(RootOf(vault)).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
+    private static string UniqueDir(string parent, string name)
+    {
+        string dir = Path.Combine(parent, name);
+        for (int i = 2; Directory.Exists(dir); i++) dir = Path.Combine(parent, $"{name} ({i})");
+        return dir;
+    }
+
+    /// <summary>외부의 파일 · 폴더를 한꺼번에 도서관에 넣는다. 파일은 destDir(서가 맨 위 또는 한 목록)로 복사하고,
+    /// 폴더는 같은 이름의 새 목록이 되어 안(하위 폴더 포함)의 소설 · 그림이 복사된다(쓸 파일이 없는 폴더는 목록을 만들지 않는다).
+    /// 넣은 파일 개수와 새로 만든 목록 개수를 돌려준다.</summary>
+    public static (int Files, int Lists) ImportExternal(string vault, string destDir, IEnumerable<string> paths)
+    {
+        int files = 0, lists = 0;
+        var loose = new List<string>();
+        foreach (var p in paths)
+        {
+            if (File.Exists(p)) { loose.Add(p); continue; }
+            if (!Directory.Exists(p)) continue;
+            var found = new DirectoryInfo(p).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System })
+                .Where(f => Usable(f.FullName)).OrderBy(f => f.FullName, NaturalStringComparer.Instance).Select(f => f.FullName).ToList();
+            if (found.Count == 0) continue;
+            string name = Path.GetFileName(p.TrimEnd('\\', '/'));
+            string list = UniqueDir(RootOf(vault), CleanName(name.Length > 0 ? name : "새 목록"));
+            Directory.CreateDirectory(list);
+            files += AddFiles(list, found).Count;
+            lists++;
+        }
+        files += AddFiles(destDir, loose).Count;
+        return (files, lists);
+    }
+
     // ───────── 즐겨찾기(서가의 자료) ─────────
 
     private static string FavFile(string vault) => Path.Combine(RootOf(vault), ".즐겨찾기.txt");
@@ -142,6 +173,62 @@ internal static class LibraryShelf
         Directory.CreateDirectory(RootOf(vault));
         SafeFile.WriteAllText(FavFile(vault), string.Join("\r\n", favs), new System.Text.UTF8Encoding(false));
         return on;
+    }
+
+    // ───────── 검색용: 글쓴이 · 내용 ─────────
+
+    private static readonly System.Text.RegularExpressions.Regex AuthorLine = new(@"^\s*(저자|글쓴이|작가|지은이|글)\s*[:：]\s*(.+?)\s*$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>자료의 글쓴이: epub은 책 정보(dc:creator), 글 파일은 첫머리의 "저자: ○○" 같은 줄. 알 수 없으면 빈 글자.</summary>
+    public static string AuthorOf(string path)
+    {
+        try
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext == ".epub")
+            {
+                using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+                var container = zip.GetEntry("META-INF/container.xml");
+                if (container == null) return "";
+                string? opfPath;
+                using (var cs = container.Open()) opfPath = System.Xml.Linq.XDocument.Load(cs).Descendants().FirstOrDefault(e => e.Name.LocalName == "rootfile")?.Attribute("full-path")?.Value;
+                if (opfPath == null || zip.GetEntry(opfPath) is not { } opf) return "";
+                using var os = opf.Open();
+                return System.Xml.Linq.XDocument.Load(os).Descendants().FirstOrDefault(e => e.Name.LocalName == "creator")?.Value.Trim() ?? "";
+            }
+            if (ext is ".txt" or ".md" or ".markdown")
+            {
+                string head = ReadText(path, 4096);
+                var m = AuthorLine.Match(head);
+                return m.Success ? m.Groups[2].Value : "";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException) { }
+        return "";
+    }
+
+    /// <summary>글 파일(txt · md)의 내용(앞 maxChars글자까지). 글이 아닌 자료나 읽을 수 없는 파일은 빈 글자. UTF-8 · UTF-16이 아니면 한글 윈도 기본 인코딩(949)으로 읽는다.</summary>
+    public static string ReadText(string path, int maxChars = 2_000_000)
+    {
+        try
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext is not (".txt" or ".md" or ".markdown")) return "";
+            var fi = new FileInfo(path);
+            if (fi.Length > 6L * 1024 * 1024) return "";
+            byte[] bytes = File.ReadAllBytes(path);
+            string text;
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) text = new System.Text.UTF8Encoding(true).GetString(bytes);
+            else if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) text = new System.Text.UnicodeEncoding(false, true).GetString(bytes);
+            else if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) text = new System.Text.UnicodeEncoding(true, true).GetString(bytes);
+            else
+            {
+                text = new System.Text.UTF8Encoding(false).GetString(bytes);
+                if (text.Contains('\uFFFD') && System.Text.CodePagesEncodingProvider.Instance.GetEncoding(949) is { } kr) text = kr.GetString(bytes);
+            }
+            return text.Length > maxChars ? text[..maxChars] : text;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     // ───────── 대여 ─────────
@@ -221,16 +308,11 @@ internal static class LibraryShelf
         return n;
     }
 
-    /// <summary>작품을 지우기 전: 이 작품이 빌린 자료를 모두 서가로 돌려보낸다. 돌려보낸 개수.</summary>
+    /// <summary>작품을 지우기 전: 이 작품의 참고 자료를 모두 도서관으로 돌려보낸다 — 빌린 자료는 원래 목록으로, 작품에 직접 넣어 둔 자료는 도서관 맨 위로.
+    /// 모든 자료는 결국 도서관 것이라 작품과 함께 휴지통으로 가지 않는다. 옮긴 개수를 돌려준다.</summary>
     public static int ReturnAll(string novelDir)
     {
-        int n = 0;
-        try
-        {
-            foreach (var f in NovelStore.References(novelDir).ToList())
-                if (IsLoan(novelDir, f) && ReturnLoan(novelDir, f)) n++;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write("빌린 자료를 도서관으로 돌려보내지 못했어요", ex); }
-        return n;
+        try { return ReturnToLibrary(VaultOf(novelDir), NovelStore.References(novelDir).ToList()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write("참고 자료를 도서관으로 돌려보내지 못했어요", ex); return 0; }
     }
 }

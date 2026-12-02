@@ -459,6 +459,9 @@ internal sealed class StickyFormatBar : StickyStrip
         float kx = track.Left + (float)((opacity - MinOpacity) / (1 - MinOpacity)) * track.Width, kd = S(12);
         using var kb = new SolidBrush(Dark ? Color.FromArgb(235, 235, 235) : Color.FromArgb(70, 70, 70));
         g.FillEllipse(kb, kx - kd / 2, Height / 2f - kd / 2, kd, kd);
+        // 편집 도구 줄 위의 가는 선: 글 쓰는 곳과 편집하는 곳을 가른다
+        using var sep = new Pen(Color.FromArgb(Dark ? 70 : 60, shade, shade, shade));
+        g.DrawLine(sep, S(10), 0, Width - S(10), 0);
     }
 }
 
@@ -511,6 +514,8 @@ internal sealed class StickyNoteWindow : Form
     private readonly TextBox title;
     private readonly Panel titleGap = new();
     private readonly PageLockTextBox body;
+    private readonly Panel bodyHost = new();
+    private readonly StickyScrollBar scrollBar;
     private readonly System.Windows.Forms.Timer saveTimer = new() { Interval = 600 };
     private bool loading, textDirty, metaDirty, discarded;
 
@@ -534,14 +539,21 @@ internal sealed class StickyNoteWindow : Form
         tools.Dock = DockStyle.Bottom; tools.Height = S(40);
         title = new TextBox { BorderStyle = BorderStyle.None, Dock = DockStyle.Top, Font = new Font(NovelStore.UiFontFamily, 13f, FontStyle.Bold), PlaceholderText = "제목을 작성하세요." };
         titleGap.Dock = DockStyle.Top; titleGap.Height = S(12); // 제목과 본문 사이 틈
-        body = new PageLockTextBox { BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font(NovelStore.UiFontFamily, 11.5f), ScrollBars = ScrollBars.Vertical };
+        body = new PageLockTextBox { BorderStyle = BorderStyle.None, Font = new Font(NovelStore.UiFontFamily, 11.5f), ScrollBars = ScrollBars.Vertical };
+        scrollBar = new StickyScrollBar(body) { Dock = DockStyle.Right, Width = S(12) };
         host.Dock = DockStyle.Fill;
         host.Padding = new Padding(S(14), S(6), S(7), S(4));
         // 빈 본문 안내는 본문 상자가 직접 그린다(위에 얹은 Label은 깜빡이는 커서를 가린다)
         body.Placeholder = "메모를 작성하세요.";
         body.PlaceholderAt = new Point(1, 0);
         // 도킹은 뒤에 넣은 것부터(제목 → 틈 → 본문)
-        host.Controls.Add(body);
+        // 본문 상자의 기본 스크롤바는 상자를 오른쪽으로 늘려 화면 밖으로 밀어 내고(잘려서 안 보인다), 그 자리에 메모 색에 어울리는 가는 막대를 따로 그린다
+        bodyHost.Dock = DockStyle.Fill;
+        bodyHost.Controls.Add(body);
+        bodyHost.Controls.Add(scrollBar);
+        scrollBar.BringToFront(); // 막대는 본문 상자 위에
+        bodyHost.Resize += (_, _) => LayoutBody();
+        host.Controls.Add(bodyHost);
         host.Controls.Add(titleGap);
         host.Controls.Add(title);
         Controls.Add(host);
@@ -572,7 +584,7 @@ internal sealed class StickyNoteWindow : Form
         FormClosing += (_, e) =>
         {
             if (discarded) return;
-            Flush();
+            Flush(force: true);
             if (e.CloseReason != CloseReason.UserClosing) return; // 앱이 끝날 때는 열린 채로 기억해 둔다
             Note.Open = false; // ×는 창만 숨긴다(빈 메모여도 목록에 남는다). 없애는 건 [메모 삭제]로만
             MemoStore.Save(dir);
@@ -596,7 +608,20 @@ internal sealed class StickyNoteWindow : Form
         SetActive(false);
     }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); StickyChrome.RoundCorners(this); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); StickyChrome.RoundCorners(this); LayoutBody(); }
+
+    /// <summary>본문 상자를 막대 자리를 뺀 폭으로 두되, 기본 스크롤바가 화면 밖으로 밀려나게 그 폭만큼 더 길게 놓는다. 글은 막대와 간격을 두고 줄을 바꾼다.</summary>
+    private void LayoutBody()
+    {
+        int sb = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
+        int w = bodyHost.ClientSize.Width, h = bodyHost.ClientSize.Height;
+        if (w <= 0 || h <= 0) return;
+        body.SetBounds(0, 0, w + sb, h);
+        body.Region?.Dispose();
+        body.Region = new Region(new Rectangle(0, 0, w, h)); // 늘려 놓은 오른쪽(기본 스크롤바 자리)은 창 영역에서 잘라 낸다
+        body.RightMargin = Math.Max(1, w - scrollBar.Width - S(8)); // 글과 막대 사이를 띄운다
+        scrollBar.Invalidate();
+    }
 
     protected override void WndProc(ref Message m)
     {
@@ -656,6 +681,8 @@ internal sealed class StickyNoteWindow : Form
         host.BackColor = titleGap.BackColor = c.Body;
         title.BackColor = c.Body; title.ForeColor = fore;
         body.PlaceholderColor = StickyColors.Dim(Note.Color); body.Invalidate();
+        bodyHost.BackColor = c.Body;
+        scrollBar.Colors(c.Body, fore);
         body.BackColor = c.Body;
         // 저장된 RTF에는 글자색이 박혀 있어서(숯색 ↔ 밝은 색), 글 전체를 지금 색에 맞춘다
         bool was = loading;
@@ -748,7 +775,7 @@ internal sealed class StickyNoteWindow : Form
 
     private void SyncTools()
     {
-        if (loading) return;
+        if (loading || body.IsComposing) return; // 조합 중에 글 서식을 읽으면 조합이 끊긴다
         tools.On.Clear();
         if (body.HasStyle(FontStyle.Bold)) tools.On.Add("b");
         if (body.HasStyle(FontStyle.Italic)) tools.On.Add("i");
@@ -806,10 +833,13 @@ internal sealed class StickyNoteWindow : Form
     }
 
     /// <summary>바뀐 글 · 창 위치 · 투명도를 지금 저장한다.</summary>
-    public void Flush()
+    /// <param name="force">닫을 때처럼 지금 꼭 저장해야 할 때(한글 조합 중이어도 저장한다).</param>
+    public void Flush(bool force = false)
     {
         saveTimer.Stop();
         if (discarded || !textDirty && !metaDirty) return;
+        // 한글을 조합하는 중에 글 내용(Rtf)을 읽으면 조합이 끊겨 글자가 쪼개진다("해결" → "핵ㅕㄹ") — 조합이 끝난 뒤로 미룬다
+        if (!force && body.IsComposing) { saveTimer.Start(); return; }
         if (textDirty)
         {
             Note.Title = title.Text.Trim().Length == 0 ? null : title.Text;
@@ -821,6 +851,101 @@ internal sealed class StickyNoteWindow : Form
         if (WindowState == FormWindowState.Normal) { Note.X = Left; Note.Y = Top; Note.W = Width; Note.H = Height; }
         textDirty = metaDirty = false;
         MemoStore.Save(dir);
+    }
+}
+
+/// <summary>메모 본문 오른쪽의 가는 스크롤 막대: 바탕은 메모 색 그대로 두고 막대만 글자색을 옅게 섞어 그린다(기본 스크롤바처럼 따로 놀지 않게).
+/// 값은 본문 상자의 스크롤 정보를 읽어 오고, 끌거나 눌러서 본문을 움직인다. 넘치지 않으면 보이지 않는다.</summary>
+internal sealed class StickyScrollBar : Control
+{
+    private readonly RichTextBox box;
+    private Color back = Color.White, fore = Color.Black;
+    private bool hover, dragging;
+    private int grabOffset;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct ScrollInfo { public uint cbSize, fMask; public int nMin, nMax; public uint nPage; public int nPos, nTrackPos; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetScrollInfo(IntPtr h, int bar, ref ScrollInfo si);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+    private const int SB_VERT = 1, SIF_ALL = 0x17, WM_VSCROLL = 0x0115, SB_THUMBTRACK = 5, SB_PAGEUP = 2, SB_PAGEDOWN = 3, SB_ENDSCROLL = 8;
+
+    public StickyScrollBar(RichTextBox box)
+    {
+        this.box = box;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        TabStop = false;
+        box.VScroll += (_, _) => Invalidate();
+        box.TextChanged += (_, _) => Invalidate();
+        box.Resize += (_, _) => Invalidate();
+        box.ContentsResized += (_, _) => Invalidate();
+    }
+
+    private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
+
+    public void Colors(Color back, Color fore) { this.back = back; this.fore = fore; BackColor = back; Invalidate(); }
+
+    private bool Info(out int max, out int page, out int pos)
+    {
+        max = page = pos = 0;
+        if (!box.IsHandleCreated) return false;
+        var si = new ScrollInfo { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<ScrollInfo>(), fMask = SIF_ALL };
+        if (!GetScrollInfo(box.Handle, SB_VERT, ref si)) return false;
+        page = (int)si.nPage; max = si.nMax - si.nMin + 1; pos = si.nPos - si.nMin;
+        return page > 0 && max > page;
+    }
+
+    private Rectangle Thumb()
+    {
+        if (!Info(out int max, out int page, out int pos)) return Rectangle.Empty;
+        int pad = S(3), trackH = Height - pad * 2;
+        int th = Math.Max(S(28), (int)((long)trackH * page / max));
+        int range = Math.Max(1, max - page);
+        int ty = pad + (int)((long)(trackH - th) * Math.Clamp(pos, 0, range) / range);
+        int w = hover || dragging ? S(6) : S(4);
+        return new Rectangle(Width - w - S(2), ty, w, th);
+    }
+
+    private void ScrollToThumbTop(int y)
+    {
+        if (!Info(out int max, out int page, out int pos)) return;
+        int pad = S(3), trackH = Height - pad * 2;
+        int th = Math.Max(S(28), (int)((long)trackH * page / max));
+        int range = Math.Max(1, max - page);
+        int want = (int)((long)Math.Clamp(y - pad, 0, Math.Max(1, trackH - th)) * range / Math.Max(1, trackH - th));
+        SendMessage(box.Handle, WM_VSCROLL, (IntPtr)(SB_THUMBTRACK | (Math.Min(want, 0xFFFF) << 16)), IntPtr.Zero);
+        SendMessage(box.Handle, WM_VSCROLL, (IntPtr)SB_ENDSCROLL, IntPtr.Zero);
+        Invalidate();
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        var th = Thumb();
+        if (th.IsEmpty) return;
+        if (Rectangle.Inflate(th, S(6), 0).Contains(e.Location)) { dragging = true; grabOffset = e.Y - th.Y; Capture = true; Invalidate(); return; }
+        SendMessage(box.Handle, WM_VSCROLL, (IntPtr)(e.Y < th.Y ? SB_PAGEUP : SB_PAGEDOWN), IntPtr.Zero); // 막대 밖의 길을 누르면 한 쪽씩
+        SendMessage(box.Handle, WM_VSCROLL, (IntPtr)SB_ENDSCROLL, IntPtr.Zero);
+        Invalidate();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (dragging) ScrollToThumbTop(e.Y - grabOffset); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); dragging = false; Capture = false; Invalidate(); }
+    protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); SendMessage(box.Handle, 0x020A, (IntPtr)((e.Delta << 16)), IntPtr.Zero); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(back);
+        var th = Thumb();
+        if (th.IsEmpty) return;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var path = LibraryPalette.Rounded(th, th.Width / 2);
+        using var b = new SolidBrush(Themes.Blend(back, fore, dragging ? 0.50f : hover ? 0.40f : 0.24f));
+        g.FillPath(b, path);
     }
 }
 
@@ -1434,6 +1559,6 @@ internal static class StickyNotes
 
     public static void FlushAll()
     {
-        foreach (var w in Windows.Values.ToList()) if (!w.IsDisposed) w.Flush();
+        foreach (var w in Windows.Values.ToList()) if (!w.IsDisposed) w.Flush(force: true);
     }
 }

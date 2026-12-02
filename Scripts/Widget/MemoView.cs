@@ -39,7 +39,14 @@ internal sealed class MemoView : Control
     private string? selectedId;
     private int offset, sideOff, hoverRow = -1, hoverSide = -1;
     private bool hoverTrash;
-    private readonly HashSet<string> selIds = new(); // 표에서 고른 메모들(모두 선택 · Ctrl로 여러 개)
+    private readonly HashSet<string> selIds = new(); // 표에서 고른 메모들(모두 선택 · Ctrl로 여러 개 · 꾹 눌러 고르기)
+    // 꾹 눌러 고르기 · 끌어서 그룹에 놓기
+    internal const string DragFormat = "Cafeum.MemoIds";
+    private readonly System.Windows.Forms.Timer holdTimer = new() { Interval = 450 };
+    private bool holdMode;                 // 꾹 눌러 고르기를 시작했다(그 뒤에는 짧게 눌러도 선택이 바뀌고 줄 앞에 체크 동그라미가 보인다)
+    private int downRow = -1, sweepLast, dropSide = -1;
+    private Point downPt;
+    private bool held, sweeping, sweepValue; // held: 꾹 눌러 바뀐 직후의 놓기는 클릭이 아니다 · sweeping: 누른 채 끌면 지나가는 줄도 같은 값으로
     // 메인 창의 [메모 목록]이면(mainMode) dir은 볼트 폴더(메인에서 만든 메모)이고, novelDirs의 작품들 메모도 같이 모아 보인다.
     // 작품 안에서 쓰면(SetNovel) dir 하나뿐이다. 메모를 고치거나 지우는 일은 그 메모가 저장된 폴더(OwnerDir)에 한다.
     private bool mainMode;
@@ -55,8 +62,10 @@ internal sealed class MemoView : Control
         Font = new Font(NovelStore.UiFontFamily, 10f);
         preview = new RichTextBox { ReadOnly = true, BorderStyle = BorderStyle.None, Visible = false, DetectUrls = false, TabStop = false, Font = new Font(NovelStore.UiFontFamily, 10.5f) };
         Controls.Add(preview);
+        AllowDrop = true;
+        holdTimer.Tick += (_, _) => HoldFired();
         MemoStore.Changed += OnStoreChanged;
-        Disposed += (_, _) => { MemoStore.Changed -= OnStoreChanged; menu?.Dispose(); };
+        Disposed += (_, _) => { MemoStore.Changed -= OnStoreChanged; menu?.Dispose(); holdTimer.Dispose(); };
     }
 
     private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
@@ -437,6 +446,27 @@ internal sealed class MemoView : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (sweeping && e.Button == MouseButtons.Left) { Sweep(e.Location); return; }
+        if (e.Button == MouseButtons.Left && downRow >= 0 && !held)
+        {
+            var d = SystemInformation.DragSize;
+            if (Math.Abs(e.X - downPt.X) > d.Width / 2 || Math.Abs(e.Y - downPt.Y) > d.Height / 2)
+            {
+                holdTimer.Stop();
+                var rows0 = Rows();
+                int from = downRow; downRow = -1;
+                if (from < rows0.Count && filter != "trash")
+                {
+                    var m0 = rows0[from];
+                    var ids = selIds.Contains(m0.Id) ? selIds.ToArray() : new[] { m0.Id };
+                    var data = new DataObject();
+                    data.SetData(DragFormat, ids);
+                    DoDragDrop(data, DragDropEffects.Move); // 왼쪽 목록의 그룹 위에서 놓는다
+                    dropSide = -1; Invalidate();
+                }
+                return;
+            }
+        }
         int r = RowAt(e.Location), s = SideAt(e.Location);
         bool t = r >= 0 && TrashRect(RowRect(r)).Contains(e.Location);
         if (r != hoverRow || s != hoverSide || t != hoverTrash) { hoverRow = r; hoverSide = s; hoverTrash = t; Invalidate(); }
@@ -455,15 +485,136 @@ internal sealed class MemoView : Control
         Invalidate();
     }
 
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Focus();
+        held = false;
+        int r = RowAt(e.Location);
+        if (e.Button == MouseButtons.Left && r >= 0 && !TrashRect(RowRect(r)).Contains(e.Location))
+        {
+            downRow = r; downPt = e.Location;
+            holdTimer.Stop(); holdTimer.Start(); // 꾹 누르면 선택
+        }
+        else downRow = -1;
+    }
+
+    private void HoldFired()
+    {
+        holdTimer.Stop();
+        var rows = Rows();
+        if (downRow < 0 || downRow >= rows.Count || MouseButtons != MouseButtons.Left) { downRow = -1; return; }
+        var m = rows[downRow];
+        if (!selIds.Remove(m.Id)) selIds.Add(m.Id);
+        holdMode = selIds.Count > 0;
+        selectedId = selIds.Contains(m.Id) ? m.Id : selIds.FirstOrDefault();
+        ShowSelected();
+        sweeping = true; sweepValue = selIds.Contains(m.Id); sweepLast = downRow; // 누른 채로 위아래로 끌면 이어서(처음 줄이 해제였으면 해제로)
+        held = true;
+        downRow = -1;
+        Invalidate();
+    }
+
+    /// <summary>꾹 눌러 선택한 뒤 누른 채로 끄는 동안: 처음 줄에서 지금 줄까지 같은 값(선택 또는 해제)으로 맞춘다. 위 · 아래 끝에 닿으면 표도 같이 스크롤한다.</summary>
+    private void Sweep(Point pt)
+    {
+        var rows = Rows();
+        if (rows.Count == 0) return;
+        if (pt.Y > BodyH - S(10)) { offset += RowH / 2; ClampOffset(); }
+        else if (pt.Y < HeaderH + S(10)) { offset -= RowH / 2; ClampOffset(); }
+        int r = Math.Clamp((pt.Y - HeaderH + offset) / RowH, 0, rows.Count - 1);
+        if (r == sweepLast) { Invalidate(); return; }
+        for (int i = Math.Min(sweepLast, r); i <= Math.Max(sweepLast, r); i++)
+        {
+            if (sweepValue) selIds.Add(rows[i].Id); else selIds.Remove(rows[i].Id);
+        }
+        sweepLast = r;
+        holdMode = selIds.Count > 0;
+        Invalidate();
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData == Keys.Escape || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape && selIds.Count > 0) { selIds.Clear(); holdMode = false; e.Handled = true; Invalidate(); }
+    }
+
+    // ───────── 끌어 놓기: 그룹(왼쪽 목록) 위에서 놓으면 그 그룹으로 ─────────
+
+    /// <summary>끌어 온 메모를 놓을 수 있는 왼쪽 항목(기본그룹 · 만든 그룹 · 소설메모N). 아니면 -1.</summary>
+    private int SideDropAt(DragEventArgs e)
+    {
+        if (e.Data?.GetDataPresent(DragFormat) != true) return -1;
+        int s = SideAt(PointToClient(new Point(e.X, e.Y)));
+        if (s < 0) return -1;
+        string k = Side()[s].Key;
+        return k == "grp" || k.StartsWith("g:", StringComparison.Ordinal) || k.StartsWith("n:", StringComparison.Ordinal) ? s : -1;
+    }
+
+    protected override void OnDragEnter(DragEventArgs e) { base.OnDragEnter(e); OnDragOver(e); }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        base.OnDragOver(e);
+        int s = SideDropAt(e);
+        e.Effect = s >= 0 ? DragDropEffects.Move : DragDropEffects.None;
+        if (s != dropSide) { dropSide = s; Invalidate(); }
+    }
+
+    protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); dropSide = -1; Invalidate(); }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        base.OnDragDrop(e);
+        int s = SideDropAt(e);
+        dropSide = -1;
+        if (s < 0 || e.Data?.GetData(DragFormat) is not string[] ids) { Invalidate(); return; }
+        MoveNotes(ids, Side()[s].Key);
+    }
+
+    /// <summary>메모들을 왼쪽 항목이 뜻하는 곳으로 옮긴다: 기본그룹(메인 · 이 작품의 그룹 밖) · 만든 그룹 · 소설메모N(그 작품의 메모).
+    /// 다른 폴더(저장소)로 가는 것이면 원래 폴더에서 빼서 옮기고, 열려 있던 메모 창은 닫힌다.</summary>
+    private void MoveNotes(IEnumerable<string> ids, string key)
+    {
+        if (dir == null) return;
+        var idSet = ids.ToHashSet();
+        var owned = Notes.Where(n => idSet.Contains(n.Id)).Select(n => (N: n, Src: OwnerDir(n))).ToList(); // 어느 폴더 것인지 먼저 적어 둔다
+        string destDir = key.StartsWith("n:", StringComparison.Ordinal) ? key[2..] : dir;
+        string? destGroup = key.StartsWith("g:", StringComparison.Ordinal) ? key[2..] : null;
+        var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (n, src) in owned)
+        {
+            if (SameDir(src, destDir))
+            {
+                if (n.Group == destGroup || (string.IsNullOrEmpty(n.Group) && destGroup == null)) continue; // 이미 거기 있다
+                n.Group = destGroup; changed.Add(destDir);
+                continue;
+            }
+            StickyNotes.Delete((IWin32Window?)FindForm() ?? this, src, n, ask: false); // 원래 폴더 목록에서 빼고 열린 창을 닫는다
+            n.Group = destGroup; n.Open = false;
+            MemoStore.Get(destDir).Insert(0, n);
+            changed.Add(destDir);
+        }
+        foreach (var d in changed) MemoStore.Save(d);
+        selIds.Clear(); holdMode = false;
+        Invalidate();
+    }
+
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        holdTimer.Stop();
+        downRow = -1;
+        sweeping = false;
+        if (held) { held = false; return; } // 꾹 눌러 선택이 바뀐 뒤의 놓기는 클릭이 아니다
         int s = SideAt(e.Location);
         if (s >= 0 && e.Button == MouseButtons.Right && Side()[s].Key.StartsWith("g:", StringComparison.Ordinal)) { ShowGroupMenu(Side()[s].Key[2..]); return; }
         if (s >= 0 && e.Button == MouseButtons.Left)
         {
             if (Side()[s].Key == "add") { AddGroup(); return; }
-            filter = Side()[s].Key; offset = 0; selIds.Clear();
+            filter = Side()[s].Key; offset = 0; selIds.Clear(); holdMode = false;
             if (Selected is { } cur && !Rows().Contains(cur)) { selectedId = null; ShowSelected(); }
             Invalidate();
             return;
@@ -474,6 +625,7 @@ internal sealed class MemoView : Control
         if (e.Button == MouseButtons.Right) { Select(m); ShowRowMenu(m); return; }
         if (e.Button != MouseButtons.Left) return;
         if (TrashRect(RowRect(r)).Contains(e.Location)) { if (filter == "trash") DeleteForever(m); else MoveToTrash(m); }
+        else if (holdMode && selIds.Count > 0) { if (!selIds.Remove(m.Id)) selIds.Add(m.Id); holdMode = selIds.Count > 0; selectedId = selIds.Contains(m.Id) ? m.Id : selIds.FirstOrDefault(); ShowSelected(); Invalidate(); } // 꾹 눌러 고르기를 시작한 뒤에는 짧게 눌러도 선택이 바뀐다
         else Select(m, add: (ModifierKeys & Keys.Control) != 0);
     }
 
@@ -555,6 +707,11 @@ internal sealed class MemoView : Control
             if (side[i].Gap) using (var pen = new Pen(line)) g.DrawLine(pen, S(14), r.Y - S(8), SideW - S(14), r.Y - S(8));
             if (sel) using (var path = LibraryPalette.Rounded(r, S(8))) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.22f : 0.14f))) g.FillPath(b, path);
             else if (i == hoverSide) using (var path = LibraryPalette.Rounded(r, S(8))) using (var b = new SolidBrush(p.CardHover)) g.FillPath(b, path);
+            if (i == dropSide) // 끌어 온 메모를 놓을 수 있는 그룹
+            {
+                using var path = LibraryPalette.Rounded(r, S(8)); using var db = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.30f : 0.20f)); g.FillPath(db, path);
+                using var dp = new Pen(p.Accent, Math.Max(1.5f, S(2))); g.DrawPath(dp, path);
+            }
             if (side[i].Key == "add")
             {
                 TextRenderer.DrawText(g, side[i].Glyph, icon, new Rectangle(r.X + S(10), r.Y, S(22), r.Height), i == hoverSide ? p.Fore : p.Dim, F | TextFormatFlags.HorizontalCenter);
@@ -600,7 +757,22 @@ internal sealed class MemoView : Control
             if (sel) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.16f : 0.09f))) g.FillRectangle(b, r);
             else if (i == hoverRow) using (var b = new SolidBrush(p.CardHover)) g.FillRectangle(b, r);
             using (var pen = new Pen(line)) g.DrawLine(pen, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
-            TextRenderer.DrawText(g, TitleOf(m), Font, new Rectangle(r.X + S(16), r.Y, Math.Max(10, xGroup - r.X - S(24)), r.Height), filter == "trash" ? p.Dim : p.Fore, F);
+            int tx = r.X + S(16);
+            if (holdMode && selIds.Count > 0)
+            {
+                // 체크 표시(꾹 눌러 고르기를 시작하면 모든 줄 앞에 동그라미가 나오고, 고른 줄은 ✓)
+                int d = S(20);
+                var cb = new Rectangle(tx, r.Y + (r.Height - d) / 2, d, d);
+                if (selIds.Contains(m.Id))
+                {
+                    using var fb = new SolidBrush(p.Accent); g.FillEllipse(fb, cb);
+                    using var ck = new Pen(Color.White, Math.Max(1.6f, S(2))) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                    g.DrawLines(ck, new[] { new PointF(cb.X + d * 0.26f, cb.Y + d * 0.54f), new PointF(cb.X + d * 0.43f, cb.Y + d * 0.71f), new PointF(cb.X + d * 0.76f, cb.Y + d * 0.32f) });
+                }
+                else using (var rp = new Pen(Themes.Blend(p.Main, p.Dim, 0.6f), Math.Max(1.2f, S(1)))) g.DrawEllipse(rp, cb);
+                tx += d + S(10);
+            }
+            TextRenderer.DrawText(g, TitleOf(m), Font, new Rectangle(tx, r.Y, Math.Max(10, xGroup - tx - S(8)), r.Height), filter == "trash" ? p.Dim : p.Fore, F);
             TextRenderer.DrawText(g, GroupOf(m), small, new Rectangle(xGroup, r.Y, cGroup, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             DateTime shown = trashAll != null ? trashAll.FirstOrDefault(t => t.Note.Id == m.Id)?.Deleted ?? m.Modified : m.Modified;
             if (nDates >= 1) TextRenderer.DrawText(g, shown.ToString("yyyy-MM-dd"), small, new Rectangle(xModified, r.Y, cDate, r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);

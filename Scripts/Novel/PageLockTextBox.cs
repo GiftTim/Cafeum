@@ -436,8 +436,16 @@ internal sealed class PageLockTextBox : RichTextBox
     /// <summary>집필 화면에서 이 상자를 머리와 함께 스크롤시키는 패널에서 휠을 건네받는다.</summary>
     public event Action<int>? WheelTurned;
 
+    private const int WM_IME_STARTCOMPOSITION = 0x010D, WM_IME_ENDCOMPOSITION = 0x010E;
+
+    /// <summary>한글 · 일본어 등을 조합하는 중인가(글자가 아직 확정되지 않았다). 이때 글 내용을 읽거나(Rtf · Text) 서식을 바꾸면 조합이 끊겨
+    /// "해결"이 "핵ㅕㄹ"처럼 쪼개진다 — 자동 저장 같은 일은 조합이 끝난 뒤로 미룬다.</summary>
+    public bool IsComposing { get; private set; }
+
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WM_IME_STARTCOMPOSITION) IsComposing = true;
+        else if (m.Msg == WM_IME_ENDCOMPOSITION) IsComposing = false;
         if (TallHost != null && m.Msg == WM_MOUSEWHEEL && (ModifierKeys & Keys.Control) == 0)
         {
             TallHost.WheelScroll((short)((long)m.WParam >> 16));

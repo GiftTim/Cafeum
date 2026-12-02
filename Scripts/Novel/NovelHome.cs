@@ -399,8 +399,8 @@ internal sealed class NovelHome : Panel
 
     private void DeleteNovel(string dir)
     {
-        if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(dir)}' 작품을 폴더째 휴지통으로 보낼까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        LibraryShelf.ReturnAll(dir); // 작품이 빌린 도서관 자료는 휴지통으로 가지 않고 도서관으로 돌아간다
+        if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(dir)}' 작품을 폴더째 휴지통으로 보낼까요?" + (NovelStore.References(dir).Count > 0 ? "\n참고 자료는 휴지통으로 가지 않고 도서관으로 옮겨져요." : ""), AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        LibraryShelf.ReturnAll(dir); // 작품의 참고 자료는 모두 휴지통으로 가지 않고 도서관으로 옮겨진다
         try { PathAboutToChange?.Invoke(dir); FileSystem.DeleteDirectory(dir, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin); }
         catch (Exception ex) { Warn($"삭제하지 못했어요: {ex.Message}"); }
         Reload();

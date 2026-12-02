@@ -210,43 +210,17 @@ internal sealed class EpisodePanel : Panel
         RefsReloaded?.Invoke();
     }
 
-    /// <summary>[참고 자료 +]: 파일 또는 폴더를 골라 작품의 "참고 자료" 폴더로 복사해 넣는다(누르면 [파일 · 폴더] 목록이 뜬다).</summary>
+    /// <summary>[참고 자료 넣기]: 외부 파일을 직접 고르지 않고 도서관을 열어 거기서 고른다. 체크한 자료는 이 작품으로 옮겨지고(대여),
+    /// 이 작품에서 지우면 도서관의 원래 목록으로 돌아간다. 도서관이 비었으면 그 창의 [도서관에 새로 넣기…]로 먼저 채운다.</summary>
     public void AddReferences()
     {
         if (NovelPath == null) return;
-        addDropDown?.Dispose();
-        var font = new Font(NovelStore.UiFontFamily, 9.5f);
-        var gray = Color.FromArgb(150, 148, 146);
-        var panel = new IconMenuPanel(font, DeviceDpi, BackColor, ForeColor);
-        panel.Add("파일", PurpleIcons.Document(S(40), gray), () => BeginInvoke(PickReferenceFiles));
-        panel.Add("폴더", PurpleIcons.Folder(S(40), gray), () => BeginInvoke(PickReferenceFolder));
-        panel.Size = panel.MeasureAll();
-        var dd = addDropDown = new ToolStripDropDown { Padding = Padding.Empty, BackColor = BackColor, AutoSize = true };
-        MenuGuard.Attach(dd);
-        dd.Items.Add(new ToolStripControlHost(panel) { Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = panel.Size });
-        panel.Chosen += () => dd.Close();
-        var at = Cursor.Position;
-        dd.Show(new Point(at.X - S(12), at.Y + S(14))); // 누른 버튼 바로 밑
-    }
-
-    private void PickReferenceFiles()
-    {
-        if (NovelPath == null) return;
-        using var dlg = new OpenFileDialog
-        {
-            Title = "참고 자료 넣기",
-            Multiselect = true,
-            Filter = "참고 자료 (소설 · 만화 · PDF · 이미지)|" + string.Join(";", NovelStore.ReferenceExtensions.Select(e => "*" + e)) +
-                     "|소설 (*.txt;*.md;*.epub;*.hwp;*.hwpx)|*.txt;*.md;*.markdown;*.epub;*.hwp;*.hwpx|만화 (*.zip;*.cbz)|*.zip;*.cbz|PDF (*.pdf)|*.pdf|이미지|*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.webp",
-        };
-        if (dlg.ShowDialogOver(FindForm()) == DialogResult.OK) AddReferenceFiles(dlg.FileNames);
-    }
-
-    private void PickReferenceFolder()
-    {
-        if (NovelPath == null) return;
-        using var dlg = new FolderBrowserDialog { Description = "참고 자료로 넣을 폴더를 고르세요. 그 안(하위 폴더 포함)의 소설 · 만화 · PDF · 한글 문서 · 이미지를 모두 읽어 넣어요.", UseDescriptionForTitle = true };
-        if (dlg.ShowDialogOver(FindForm()) == DialogResult.OK) AddReferenceFiles(new[] { dlg.SelectedPath });
+        string vault = Path.GetDirectoryName(NovelPath.TrimEnd('\\', '/')) ?? "";
+        using var dlg = new LibraryPickerDialog(vault, Path.GetFileName(NovelPath.TrimEnd('\\', '/')));
+        if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK || dlg.SelectedFiles.Count == 0) return;
+        try { LibraryShelf.Lend(NovelPath, dlg.SelectedFiles); }
+        catch (Exception ex) { Warn($"도서관에서 빌려 오지 못했어요: {ex.Message}"); }
+        ReloadRefs();
     }
 
     /// <summary>파일 · 폴더들을 참고 자료로 넣는다(파일 트리에 끌어다 놓아도 여기로 온다). 폴더는 안의 쓸 수 있는 파일을 모두 읽는다.</summary>
