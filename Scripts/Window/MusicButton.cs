@@ -31,6 +31,10 @@ internal sealed class MusicButton : Control
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color? Surface { get => BackColor.A == 255 ? BackColor : null; set { if (value is { } c) BackColor = c; } }
 
+    /// <summary>그림 크기의 기준(40칸 = 이 값). 버튼이 40보다 작은 칸 머리 줄에서도 서재의 음표와 같은 크기로 그리려고 쓴다(0이면 버튼 크기).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int RefSize { get; set; }
+
     public void SetPalette(LibraryPalette p) { palette = p; Invalidate(); }
 
     private void OnChanged() { if (IsDisposed) return; UpdateTip(); Invalidate(); }
@@ -95,8 +99,9 @@ internal sealed class MusicButton : Control
             g.FillPath(b, path);
         }
         Color c = BgmPlayer.Active ? p.Accent : hover ? p.Fore : p.Dim;
-        float u = Math.Min(Width, Height) / 40f * 0.72f; // 전체 화면 아이콘과 같은 크기로(40칸 기준)
-        float cx = Width / 2f - 1.1f * u, cy = Height / 2f - Height / 40f * 2.5f; // 그림 전체의 가운데가 버튼 가운데에 오게
+        float basis = RefSize > 0 ? RefSize : Math.Min(Width, Height);
+        float u = basis / 40f * 0.72f; // 전체 화면 아이콘과 같은 크기로(40칸 기준)
+        float cx = Width / 2f - 1.1f * u, cy = Height / 2f - basis / 40f * 2.5f; // 그림 전체의 가운데가 버튼 가운데에 오게
         using var br = new SolidBrush(c);
         using var pen = new Pen(c, Math.Max(1.1f, 1.3f * u)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }; // 아주 얇게
 

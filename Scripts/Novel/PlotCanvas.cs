@@ -1395,6 +1395,14 @@ internal sealed class PlotCanvasPage : Panel
     /// <summary>칸 머리의 ··· : 내보내기 · 가져오기 · 되돌리기 · 설정.</summary>
     public void ShowMenuAt(Control anchor, Point at)
     {
+        var m = BuildMenu();
+        m.Closed += (_, _) => BeginInvoke(m.Dispose);
+        m.Show(anchor, at);
+    }
+
+    /// <summary>칸 머리 [더보기]의 메뉴 항목들을 담은 메뉴를 만든다(보이지는 않는다).</summary>
+    public ContextMenuStrip BuildMenu()
+    {
         var m = new ContextMenuStrip { Font = new Font(NovelStore.UiFontFamily, 9.5f) };
         MenuGuard.Attach(m);
         var export = new ToolStripMenuItem("캔버스 내보내기");
@@ -1411,8 +1419,7 @@ internal sealed class PlotCanvasPage : Panel
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add(new ToolStripMenuItem("정렬 가이드 스냅", null, (_, _) => CanvasStore.Snap = !CanvasStore.Snap) { Checked = CanvasStore.Snap });
         m.Items.Add(new ToolStripMenuItem("클릭으로 드래그 (빈 곳을 끌면 화면 이동)", null, (_, _) => CanvasStore.ClickDrag = !CanvasStore.ClickDrag) { Checked = CanvasStore.ClickDrag });
-        m.Closed += (_, _) => BeginInvoke(m.Dispose);
-        m.Show(anchor, at);
+        return m;
     }
 
     /// <summary>에피소드 · 위키를 찾아 캔버스에 놓는 목록(검색칸 + 목록, Enter · 두 번 누르기로 추가).</summary>

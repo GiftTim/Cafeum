@@ -44,6 +44,17 @@ public partial class MainForm
         MenuGuard.CloseOnOutsideClick(cm);
         return cm;
     }
+    /// <summary>문서 메뉴 항목들을 다른 메뉴(칸 이름 메뉴의 [더보기] 하위 메뉴)로 잠깐 빌려 준다. 메뉴가 닫히면 restore로 제자리에 돌려놓는다.</summary>
+    internal ToolStripItem[]? TakeMainMenuItems(out Action restore)
+    {
+        restore = () => { };
+        if (toolbarMore == null) return null;
+        var items = toolbarMore.DropDownItems.Cast<ToolStripItem>().ToArray();
+        if (items.Length == 0) return null;
+        toolbarMore.DropDownItems.Clear();
+        restore = () => toolbarMore.DropDownItems.AddRange(items);
+        return items;
+    }
     internal void ToggleImmersionFromHost() => ToggleImmersion();
 
     /// <summary>몰입 모드를 쓸 수 있는가: 참고 자료는 PIP 창에서만(서재 칸 안의 참고 자료는 막는다). 그 밖의 문서는 그대로.</summary>

@@ -456,7 +456,7 @@ internal sealed class NovelWorkspace : Panel
     public void SetPinned(bool on) => mainHeader.Pinned = on;
 
     /// <summary>창의 전체 화면 상태를 머리 줄의 아이콘에 알린다.</summary>
-    public void SetFullScreenIcon(bool on) => mainHeader.FullOn = on;
+    public void SetFullScreenIcon(bool on) { mainHeader.FullOn = on; left.FullOn = on; right.FullOn = on; }
 
     /// <summary>Ctrl+W: 지금 고른 칸을 닫는다.</summary>
     public void CloseFocused() => ClosePane(focused);
@@ -576,6 +576,9 @@ internal sealed class NovelWorkspace : Panel
         mainHeader.Visible = !chromeHidden && onMain;
         left.HeaderVisible = !chromeHidden && !onMain; // 소설 메인에는 칸 머리 줄(이름 · ×)도 없다
         right.HeaderVisible = !chromeHidden;
+        bool two = !inner.Panel2Collapsed;
+        left.ShowTools = !two; // 칸이 하나면 그 칸 머리 오른쪽 위에, 둘이면 오른쪽 칸 머리에만 전체 화면 · 배경음악 · 새로고침
+        right.ShowTools = two;
     }
 
     /// <summary>소설 메인 머리 줄의 로고 · 버튼.</summary>
@@ -597,6 +600,17 @@ internal sealed class NovelWorkspace : Panel
     {
         if (NovelPath is string d && inner.Panel2Collapsed && left.DocPath == null) LoadNovel(d);
     }
+
+    /// <summary>새로고침(어느 화면에서든): 소설 메인이면 작품을 다시 읽고, 문서가 열려 있으면 문서는 그대로 두고 회차 · 위키 · 참고 자료 목록만 다시 읽는다.</summary>
+    public void RefreshWorkspace()
+    {
+        if (NovelPath is not string d) return;
+        if (inner.Panel2Collapsed && left.DocPath == null) { LoadNovel(d); return; }
+        Tree.Reload(); Tree.ReloadWiki(); Tree.ReloadRefs();
+    }
+
+    /// <summary>칸 머리의 전체 화면 아이콘이 부른다.</summary>
+    public void RaiseFullScreen() => FullScreenRequested?.Invoke();
 
     /// <summary>아직 기능을 넣지 않은 아이콘(검색 보드).</summary>
     private void NotReady(string what) =>
@@ -976,6 +990,17 @@ internal class PaneFrame : Panel
     public event Action? CloseRequested;
     public event Action<Control, Point>? MoreRequested;
     public event Action? HeaderClicked;
+    /// <summary>머리줄 오른쪽 위의 [전체 화면] · [새로고침]을 눌렀다(배경음악 음표는 스스로 처리한다).</summary>
+    public event Action? FullScreenToolClicked, RefreshToolClicked;
+    /// <summary>머리줄 오른쪽 위에 전체 화면 · 배경음악 · 새로고침 아이콘을 둔다(켜면 [⋯] · [×]는 이름을 눌러 나오는 메뉴로 옮겨 간다).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowTools { get => header.ToolsVisible; set => header.ToolsVisible = value; }
+    /// <summary>문서 칸 머리 모양(높이 68 · 큰 이름 글씨 · [⋯] [×]는 이름 메뉴).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool TallHeader { get => header.Tall; set => header.Tall = value; }
+    /// <summary>전체 화면 중인가(아이콘이 "나가기" 모양으로).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool FullOn { set => header.FullOn = value; }
     /// <summary>머리줄의 [수정 | 보기] 스위치(⋯ 왼쪽). 위키 문서를 볼 때만 켠다.</summary>
     public ModeSwitch Mode => header.Switch;
 
@@ -989,6 +1014,9 @@ internal class PaneFrame : Panel
         header.CloseClicked += () => CloseRequested?.Invoke();
         header.MoreClicked += pt => MoreRequested?.Invoke(header, pt);
         header.Clicked += () => HeaderClicked?.Invoke();
+        header.FullClicked += () => FullScreenToolClicked?.Invoke();
+        header.RefreshClicked += () => RefreshToolClicked?.Invoke();
+        header.TitleClicked += pt => ShowTitleMenu(pt);
         Body = new Panel { Dock = DockStyle.Fill };
         Controls.Add(Body);
         Controls.Add(header);
@@ -1016,6 +1044,49 @@ internal class PaneFrame : Panel
 
     public virtual void SetPalette(LibraryPalette p) { header.SetPalette(p); BackColor = Body.BackColor = p.Main; }
 
+    /// <summary>[더보기]에 마우스를 올리면 옆으로 펼칠 메뉴 항목들(문서 · 캔버스 · 위키의 `···` 메뉴). 주지 않으면(null) 눌렀을 때 예전 `···` 메뉴가 뜬다. restore는 메뉴가 닫힌 뒤 항목을 제자리로 돌려놓는다.</summary>
+    protected virtual ToolStripItem[]? MoreItems(out Action? restore) { restore = null; return null; }
+    /// <summary>MoreItems를 줄 수 있는 상태인가(하위 메뉴를 만들지 정한다).</summary>
+    protected virtual bool HasMoreItems => false;
+
+    /// <summary>이름을 눌렀을 때: [더보기](마우스를 올리면 `···` 메뉴가 옆으로 펼쳐진다)와 [닫기] 두 항목.</summary>
+    private void ShowTitleMenu(Point at)
+    {
+        var m = new ContextMenuStrip { Font = new Font(NovelStore.UiFontFamily, 10f) };
+        MenuGuard.Attach(m);
+        ToolStripMenuItem? more = null;
+        ToolStripItem[]? taken = null;
+        Action? restore = null;
+        if (header.ShowMore)
+        {
+            if (HasMoreItems)
+            {
+                more = new ToolStripMenuItem("더보기");
+                more.DropDownItems.Add(new ToolStripMenuItem(" ")); // 하위 메뉴가 있다는 표시(올리면 진짜 항목으로 채운다)
+                bool filled = false;
+                more.DropDownOpening += (_, _) =>
+                {
+                    if (filled) return;
+                    filled = true;
+                    taken = MoreItems(out restore);
+                    more.DropDownItems.Clear();
+                    if (taken == null || taken.Length == 0) more.DropDownItems.Add(new ToolStripMenuItem("항목이 없어요") { Enabled = false });
+                    else more.DropDownItems.AddRange(taken);
+                };
+                m.Items.Add(more);
+            }
+            else m.Items.Add("더보기", null, (_, _) => BeginInvoke(() => MoreRequested?.Invoke(header, at)));
+        }
+        if (header.ShowClose) m.Items.Add("닫기", null, (_, _) => BeginInvoke(() => CloseRequested?.Invoke()));
+        if (m.Items.Count == 0) { m.Dispose(); return; }
+        m.Closed += (_, _) => BeginInvoke(() =>
+        {
+            if (taken != null && more != null) { more.DropDownItems.Clear(); restore?.Invoke(); } // 빌린 항목은 제자리로
+            m.Dispose();
+        });
+        m.Show(header, at);
+    }
+
     private sealed class PaneHeader : Control
     {
         private LibraryPalette? palette;
@@ -1023,41 +1094,75 @@ internal class PaneFrame : Panel
         public string Glyph = "", Title = "";
         public bool ShowMore, ShowBack, Dot, ShowClose = true;
         public int DotStyle;
-        public event Action? CloseClicked, Clicked, BackClicked;
-        public event Action<Point>? MoreClicked;
+        public event Action? CloseClicked, Clicked, BackClicked, FullClicked, RefreshClicked;
+        public event Action<Point>? MoreClicked, TitleClicked;
         public readonly ModeSwitch Switch = new() { Visible = false };
+        private readonly FullScreenButton fullBtn = new() { Visible = false };
+        private readonly MusicButton musicBtn = new() { Visible = false };
+        private readonly GlyphIconButton refreshBtn = new("", "새로고침 (F5)", 11f) { Visible = false };
+        private bool toolsVisible, tall;
+        private Font? smallFont;
+        /// <summary>문서 칸 머리 모양: 높이 68 · 큰 이름 글씨 · [⋯] [×]는 이름을 눌러 나오는 메뉴로. 칸이 둘이어도 두 칸이 같은 높이가 되게 도구 아이콘 유무와 따로 정한다.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public bool Tall { get => tall; set { if (tall == value) return; tall = value; Font = new Font(NovelStore.UiFontFamily, 9f); Height = HeaderH; PerformLayout(); Invalidate(); } }
+        private int HeaderH => S(34);
+        private int TitleX => tall ? S(44) : S(36);
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public bool FullOn { set => fullBtn.On = value; }
+        /// <summary>오른쪽 위 도구 아이콘(전체 화면 · 배경음악 · 새로고침)을 보인다.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public bool ToolsVisible { get => toolsVisible; set { if (toolsVisible == value) return; toolsVisible = value; fullBtn.Visible = musicBtn.Visible = refreshBtn.Visible = value; PerformLayout(); Invalidate(); } }
+        private int ToolsW => toolsVisible ? S(8) + S(30) * 3 + S(2) * 2 : 0; // 칸 머리 줄 높이(34)에 맞춘 작은 아이콘(30)
+        private int RightEdge => tall ? Width - (toolsVisible ? ToolsW : S(8)) : MoreRect.Left; // 오른쪽에 붙는 단추들이 시작되는 자리
+        private Rectangle TitleRect => new(S(8), 0, Math.Min(Width - S(40), TitleX + TitleWidth() + S(34)), Height);
+        private int TitleWidth() => Math.Min(TextRenderer.MeasureText(Title, Font, Size.Empty, TextFormatFlags.NoPadding).Width, Width - S(100));
 
         public PaneHeader()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Font = new Font(NovelStore.UiFontFamily, 9f);
+            Switch.Font = new Font(NovelStore.UiFontFamily, 9f);
             Controls.Add(Switch);
+            Controls.Add(fullBtn); Controls.Add(musicBtn); Controls.Add(refreshBtn);
+            fullBtn.Click += (_, _) => FullClicked?.Invoke();
+            refreshBtn.Click += (_, _) => RefreshClicked?.Invoke();
         }
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            Switch.Location = new Point(MoreRect.Left - Switch.Width - S(6), (Height - Switch.Height) / 2);
+            // 서재 · 소설 메인의 아이콘과 같은 크기(가로 40, 그림 크기 기준 40)로 — 줄 높이(34)가 낮아서 버튼은 줄 높이만큼만 세운다
+            int sw = S(30), sh = S(30), y = Math.Max(0, (Height - sh) / 2);
+            fullBtn.SetBounds(Width - S(8) - sw, y, sw, sh);
+            musicBtn.SetBounds(fullBtn.Left - S(2) - sw, y, sw, sh);
+            refreshBtn.SetBounds(musicBtn.Left - S(2) - sw, y, sw, sh);
+            Switch.Location = new Point((tall ? RightEdge - (ShowBack ? S(30) : 0) : MoreRect.Left) - Switch.Width - S(6), (Height - Switch.Height) / 2);
         }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); PerformLayout(); }
         private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
-        public void SetPalette(LibraryPalette p) { palette = p; Switch.BackColor = p.Main; Switch.SetPalette(p); Invalidate(); }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Height = S(34); PerformLayout(); }
+        public void SetPalette(LibraryPalette p)
+        {
+            palette = p; Switch.BackColor = p.Main; Switch.SetPalette(p);
+            fullBtn.BackColor = musicBtn.BackColor = refreshBtn.BackColor = p.Main;
+            fullBtn.SetPalette(p); musicBtn.SetPalette(p); refreshBtn.SetPalette(p);
+            Invalidate();
+        }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Height = HeaderH; PerformLayout(); }
         private Rectangle CloseRect => new(Width - S(30), (Height - S(24)) / 2, S(24), S(24));
         private Rectangle MoreRect => new(Width - S(56), (Height - S(24)) / 2, S(24), S(24));
-        private Rectangle BackRect => new(Width - S(86), (Height - S(24)) / 2, S(24), S(24));
+        private Rectangle BackRect => new(tall ? RightEdge - S(30) : Width - S(86), (Height - S(24)) / 2, S(24), S(24));
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            int h = ShowClose && CloseRect.Contains(e.Location) ? 2 : ShowMore && MoreRect.Contains(e.Location) ? 1 : ShowBack && BackRect.Contains(e.Location) ? 3 : 0;
+            int h = !tall && ShowClose && CloseRect.Contains(e.Location) ? 2 : !tall && ShowMore && MoreRect.Contains(e.Location) ? 1 : ShowBack && BackRect.Contains(e.Location) ? 3 : 0;
+            bool onTitle = tall && (ShowMore || ShowClose) && TitleRect.Contains(e.Location);
             if (h != hover) { hover = h; Invalidate(); }
-            Cursor = h > 0 ? Cursors.Hand : Cursors.Default;
+            Cursor = h > 0 || onTitle ? Cursors.Hand : Cursors.Default;
         }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = 0; Invalidate(); }
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
             if (e.Button != MouseButtons.Left) return;
-            if (ShowClose && CloseRect.Contains(e.Location)) CloseClicked?.Invoke();
-            else if (ShowMore && MoreRect.Contains(e.Location)) MoreClicked?.Invoke(new Point(MoreRect.Left, MoreRect.Bottom));
+            if (tall && (ShowMore || ShowClose) && TitleRect.Contains(e.Location)) { Clicked?.Invoke(); TitleClicked?.Invoke(new Point(TitleRect.Left, Height)); }
+            else if (!tall && ShowClose && CloseRect.Contains(e.Location)) CloseClicked?.Invoke();
+            else if (!tall && ShowMore && MoreRect.Contains(e.Location)) MoreClicked?.Invoke(new Point(MoreRect.Left, MoreRect.Bottom));
             else if (ShowBack && BackRect.Contains(e.Location)) BackClicked?.Invoke();
             else Clicked?.Invoke();
         }
@@ -1070,22 +1175,30 @@ internal class PaneFrame : Panel
             if (p == null) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-            using var icon = new Font(MainForm.IconFontName(), 9.5f);
-            TextRenderer.DrawText(g, Glyph, icon, new Rectangle(S(12), 0, S(18), Height), p.Dim, flags | TextFormatFlags.HorizontalCenter);
+            float k = 1f; // 이름 · 점 · 아이콘은 원래 크기(줄만 높다)
+            using var icon = new Font(MainForm.IconFontName(), 9.5f * k);
+            TextRenderer.DrawText(g, Glyph, icon, new Rectangle(S(12), 0, (int)(S(18) * k), Height), p.Dim, flags | TextFormatFlags.HorizontalCenter);
             int tw = Math.Min(TextRenderer.MeasureText(Title, Font, Size.Empty, TextFormatFlags.NoPadding).Width, Width - S(100));
-            TextRenderer.DrawText(g, Title, Font, new Rectangle(S(36), 0, Math.Max(0, tw + 2), Height), p.Dim, flags);
-            if (Dot && DotStyle == 0) using (var db = new SolidBrush(p.Accent)) g.FillEllipse(db, S(36) + tw + S(8), Height / 2 - S(3), S(6), S(6));
+            TextRenderer.DrawText(g, Title, Font, new Rectangle(TitleX, 0, Math.Max(0, tw + 2), Height), p.Dim, flags);
+            if (Dot && DotStyle == 0) using (var db = new SolidBrush(p.Accent)) { float dd = S(6) * k; g.FillEllipse(db, TitleX + tw + S(8), Height / 2f - dd / 2, dd, dd); }
             else if (Dot)
             {
                 // 저장 표시: 늘 회색 테두리가 있고, 저장 안 됨 = 안이 흰색 · 저장됨 = 안이 회색
-                float d = 6.5f * DeviceDpi / 96f, dx = S(36) + tw + S(9), dy = Height / 2f - d / 2f;
+                float d = 6.5f * k * DeviceDpi / 96f, dx = TitleX + tw + S(9), dy = Height / 2f - d / 2f;
                 var prevSm = g.SmoothingMode; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using (var fb = new SolidBrush(DotStyle == 2 ? Color.FromArgb(150, 148, 146) : Color.White)) g.FillEllipse(fb, dx, dy, d, d);
                 using (var op = new Pen(Color.FromArgb(150, 148, 146), Math.Max(1.2f, DeviceDpi / 96f * 1.3f))) g.DrawEllipse(op, dx, dy, d, d);
                 g.SmoothingMode = prevSm;
             }
+            if (tall && (ShowMore || ShowClose))
+            {
+                float u = DeviceDpi / 96f * k;
+                using var cp = new Pen(p.Dim, Math.Max(1.2f, 1.3f * u)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round, LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+                Shapes.Chevron(g, cp, TitleX + tw + S(28), Height / 2f, 3.2f * u, 1.8f * u, Arrow.Down);
+            }
             foreach (var (r, glyph, h) in new[] { (CloseRect, "", 2), (MoreRect, "", 1), (BackRect, "", 3) })
             {
+                if (tall && h != 3) continue; // 문서 칸 머리에서는 [⋯] · [×]를 이름 메뉴로
                 if (h == 1 && !ShowMore) continue;
                 if (h == 2 && !ShowClose) continue;
                 if (h == 3 && !ShowBack) continue;
@@ -1149,6 +1262,9 @@ internal sealed class DocPane : PaneFrame
     {
         this.owner = owner;
         base.CloseRequested += () => CloseRequested?.Invoke(this);
+        TallHeader = true; // 칸이 둘이어도 두 칸 머리 높이가 같게
+        FullScreenToolClicked += () => owner.RaiseFullScreen();
+        RefreshToolClicked += () => owner.RefreshWorkspace();
         HeaderClicked += () => FocusRequested?.Invoke(this);
         MoreRequested += ShowPaneMenu;
         BackClicked += () => { FocusRequested?.Invoke(this); GroupBack(); };
@@ -1582,6 +1698,26 @@ internal sealed class DocPane : PaneFrame
         m.Items.Add("이 대분류에 문서 만들기…", null, (_, _) => BeginInvoke(() => owner.Tree.CreateWikiIn(key, null)));
         m.Items.Add("이 대분류에 분류 만들기…", null, (_, _) => BeginInvoke(() => owner.Tree.CreateWikiClass(null, key)));
         m.Show(screen);
+    }
+
+    protected override bool HasMoreItems => doc != null || canvas != null || wiki?.DocPath != null || (group != null && group.Kind != "class");
+
+    protected override ToolStripItem[]? MoreItems(out Action? restore)
+    {
+        restore = null;
+        FocusRequested?.Invoke(this);
+        static ToolStripItem[] Drain(ContextMenuStrip m) { var a = m.Items.Cast<ToolStripItem>().ToArray(); m.Items.Clear(); m.Dispose(); return a; }
+        if (doc != null) { var items = doc.TakeMainMenuItems(out var back); restore = back; return items; } // 회차: 문서 메뉴(파일 · 편집 · 보기 · 서식 …)
+        if (canvas != null) return Drain(canvas.BuildMenu()); // 캔버스: 내보내기 · 가져오기 · 설정
+        if (group != null && group.Kind != "class")
+        {
+            string key = group.Key;
+            var gm = new ContextMenuStrip();
+            gm.Items.Add("이 대분류에 문서 만들기…", null, (_, _) => BeginInvoke(() => owner.Tree.CreateWikiIn(key, null)));
+            gm.Items.Add("이 대분류에 분류 만들기…", null, (_, _) => BeginInvoke(() => owner.Tree.CreateWikiClass(null, key)));
+            return Drain(gm);
+        }
+        return wiki?.TakeMenuItems();
     }
 
     private void ShowPaneMenu(Control anchor, Point at)

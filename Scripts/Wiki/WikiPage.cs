@@ -57,6 +57,16 @@ internal sealed class WikiPage : Panel
     public bool ShowTopBar { get => topBar.Visible; set { topBar.Visible = value; LayoutScroll(); } }
     /// <summary>칸 머리의 ⋯에서 부르는 문서 메뉴(이름 바꾸기 · 탐색기 · 휴지통).</summary>
     public void ShowMenuAt(Control anchor, Point at) { if (doc == null) return; ShowMoreMenu(); moreMenu?.Show(anchor, at); }
+    /// <summary>칸 이름 메뉴의 [더보기] 하위 메뉴에 넣을 항목들(이름 바꾸기 · 템플릿 · 탐색기 · 휴지통).</summary>
+    public ToolStripItem[]? TakeMenuItems()
+    {
+        if (doc == null) return null;
+        ShowMoreMenu();
+        if (moreMenu == null) return null;
+        var items = moreMenu.Items.Cast<ToolStripItem>().ToArray();
+        moreMenu.Items.Clear();
+        return items;
+    }
     /// <summary>저장했거나 이름 · 카테고리가 바뀌었다(목록을 다시 그리라고).</summary>
     public event Action? Changed;
     public string? DocPath => doc?.Path;
