@@ -588,7 +588,14 @@ internal sealed class NovelWorkspace : Panel
             case "pin": PinRequested?.Invoke(); break;
             case "full": FullScreenRequested?.Invoke(); break;
             case "settings": SettingsRequested?.Invoke(); break;
+            case "refresh": RefreshMain(); break;
         }
+    }
+
+    /// <summary>F5 · 새로고침(소설 메인): 열린 문서가 없을 때 작품을 디스크에서 다시 읽는다.</summary>
+    public void RefreshMain()
+    {
+        if (NovelPath is string d && inner.Panel2Collapsed && left.DocPath == null) LoadNovel(d);
     }
 
     /// <summary>아직 기능을 넣지 않은 아이콘(검색 보드).</summary>
@@ -1601,6 +1608,8 @@ internal sealed class MainHeaderBar : Control
     /// <summary>전체 화면 중인가(켜지면 아이콘이 "나가기" 모양으로 바뀐다).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool FullOn { get => fullOn; set { if (fullOn == value) return; fullOn = value; Invalidate(); } }
+    private readonly MusicButton musicButton = new();
+    private readonly GlyphIconButton refreshButton = new("", "새로고침 (F5)", 11f);
     private Bitmap? pinBmp;
     private Color pinColor;
     private bool pinState;
@@ -1622,13 +1631,31 @@ internal sealed class MainHeaderBar : Control
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = false;
+        Controls.Add(musicButton);
+        Controls.Add(refreshButton);
+        refreshButton.Click += (_, _) => Clicked?.Invoke("refresh");
         if (logo == null)
             try { using var s = typeof(MainHeaderBar).Assembly.GetManifestResourceStream("Cafeum.ico"); if (s != null) { using var ic = new Icon(s, 256, 256); logo = ic.ToBitmap(); } } catch { }
     }
 
-    public void SetPalette(LibraryPalette p) { palette = p; BackColor = p.Main; Invalidate(); }
+    public void SetPalette(LibraryPalette p)
+    {
+        palette = p; BackColor = p.Main;
+        musicButton.BackColor = refreshButton.BackColor = p.Main;
+        musicButton.SetPalette(p); refreshButton.SetPalette(p);
+        Invalidate();
+    }
     private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Height = S(76); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Height = S(76); PlaceButtons(); }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); PlaceButtons(); }
+
+    /// <summary>전체 화면 버튼 왼쪽에 배경음악 음표와 새로고침(서재 · 스케줄러 · 도서관과 같은 순서 · 같은 크기).</summary>
+    private void PlaceButtons()
+    {
+        var full = ButtonRect(Buttons.Length - 1);
+        musicButton.SetBounds(full.Left - S(4) - full.Width, full.Top, full.Width, full.Height);
+        refreshButton.SetBounds(musicButton.Left - S(4) - full.Width, full.Top, full.Width, full.Height);
+    }
     protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
 
     private Rectangle LogoRect => new(S(20), (Height - S(56)) / 2, S(56), S(56)); // 서재 사이드바 로고와 같은 크기

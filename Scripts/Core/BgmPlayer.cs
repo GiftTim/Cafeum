@@ -101,14 +101,26 @@ internal static class BgmPlayer
     public static void AutoStart()
     {
         if (Active || !S.BgmAutoStart || S.BgmPlaylist.Count == 0) return;
-        Start(Math.Clamp(S.BgmLastIndex, 0, S.BgmPlaylist.Count - 1));
+        Start(LastIndex());
+    }
+
+    /// <summary>마지막으로 듣던 곡의 자리(그 곡이 목록에 있으면 경로로, 아니면 저장해 둔 번호로).</summary>
+    public static int ResumeIndex => LastIndex();
+    private static int LastIndex()
+    {
+        if (S.BgmLastTrack is { Length: > 0 } t)
+        {
+            int i = S.BgmPlaylist.FindIndex(x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase));
+            if (i >= 0) return i;
+        }
+        return Math.Clamp(S.BgmLastIndex, 0, Math.Max(0, S.BgmPlaylist.Count - 1));
     }
 
     /// <summary>음표를 한 번 눌렀을 때: 꺼져 있으면 켜서 틀고, 재생 중이면 일시 정지, 정지 중이면 이어서. 틀 곡이 없으면 false.</summary>
     public static bool Toggle()
     {
         if (Pomodoro.MusicPlaying) return true; // 뽀모도로 음악이 우선
-        if (!Active) { if (S.BgmPlaylist.Count == 0) return false; Start(Math.Clamp(Index < 0 ? S.BgmLastIndex : Index, 0, S.BgmPlaylist.Count - 1)); return true; }
+        if (!Active) { if (S.BgmPlaylist.Count == 0) return false; Start(Index < 0 ? LastIndex() : Math.Clamp(Index, 0, S.BgmPlaylist.Count - 1)); return true; }
         if (Paused) Resume(); else Pause();
         return true;
     }
@@ -281,7 +293,11 @@ internal static class BgmPlayer
         if (S.BgmPlaylist.Count == 0) { Stop(); return; }
         index = Math.Clamp(index, 0, S.BgmPlaylist.Count - 1);
         Index = index;
-        S.BgmLastIndex = index;
+        if (S.BgmLastIndex != index || !string.Equals(S.BgmLastTrack, S.BgmPlaylist[index], StringComparison.OrdinalIgnoreCase))
+        {
+            S.BgmLastIndex = index; S.BgmLastTrack = S.BgmPlaylist[index];
+            S.Save(); // 껐다 켜도 마지막으로 듣던 곡을 기억한다
+        }
         CloseTrack();
         string path = S.BgmPlaylist[index];
         bool ok = File.Exists(path)

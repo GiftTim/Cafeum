@@ -207,7 +207,7 @@ internal sealed class VaultForm : Form
             else if (e.KeyCode == Keys.Escape && fullScreen) { ToggleFullScreenLikeLibrary(); e.Handled = true; } // 전체 화면은 Esc로도 나간다
             else if (e.KeyCode == Keys.F11) { ToggleFullScreenLikeLibrary(); e.Handled = true; } // F11 = 서재의 전체 화면과 같게(문서 안에서 눌러도 같다)
             else if (e.Control && e.KeyCode == Keys.Oemcomma) { AppShared.ShowSettings(this); e.Handled = true; }
-            else if (e.KeyCode == Keys.F5 && homeMode) { home.RefreshCurrent(); e.Handled = true; } // F5 = 새로고침(보이는 화면)
+            else if (e.KeyCode == Keys.F5) { if (homeMode) home.RefreshCurrent(); else workspace.RefreshMain(); e.Handled = true; } // F5 = 새로고침(보이는 화면)
         };
 
         ApplyTheme(AppShared.LibraryTheme);

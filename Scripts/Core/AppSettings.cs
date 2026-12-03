@@ -74,6 +74,8 @@ public sealed class AppSettings
     public bool BgmAutoStart { get; set; } = true;
     /// <summary>마지막으로 듣던 곡의 자리(다음에 켤 때 이어서 시작).</summary>
     public int BgmLastIndex { get; set; }
+    /// <summary>마지막으로 듣던 곡의 파일 경로(목록 순서가 바뀌어도 그 곡부터 이어 듣게).</summary>
+    public string? BgmLastTrack { get; set; }
 
     /// <summary>탭 밑 서식창(편집 용지 · 글꼴 · 크기 · 줄 간격 · 정렬 …)을 글(txt · epub)에서 보일지.</summary>
     public bool ShowFormatBar { get; set; } = true;

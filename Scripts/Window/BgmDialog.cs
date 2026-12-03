@@ -179,6 +179,45 @@ internal sealed class BgmPlayerView : Control
         using var icon = new Font(MainForm.IconFontName(), 12f);
         var pl = BgmPlayer.Playlist;
         int pad = S(16);
+        // 재생목록을 맨 먼저 그리고, 목록 칸 위 · 아래 띠는 바탕색으로 덮은 뒤 나머지(탭 · 버튼 · 아래 줄)를 그린다 — 스크롤한 곡 제목이 칸 밖으로 삐져나와 보이지 않게
+        // 재생목록
+        var vis = Visible();
+        scroll = Math.Clamp(scroll, 0, MaxScroll(vis.Count));
+        var clip = g.Clip;
+        g.SetClip(rList);
+        for (int n = 0; n < vis.Count; n++)
+        {
+            int idx = vis[n];
+            var row = new Rectangle(0, rList.Y + n * RowH - scroll, Width, RowH);
+            if (row.Bottom < rList.Y || row.Y > rList.Bottom) continue;
+            bool isCur = BgmPlayer.Active && idx == BgmPlayer.Index;
+            if (idx == selected) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.18f : 0.10f))) g.FillRectangle(b, row);
+            else if (n == hoverRow) using (var b = new SolidBrush(p.CardHover)) g.FillRectangle(b, row);
+            DrawCheck(g, new Rectangle(pad, row.Y + (row.Height - S(18)) / 2, S(18), S(18)), checkedRows.Contains(idx));
+            var (t, a) = Names(pl[idx]);
+            Color col = isCur ? p.Accent : p.Fore;
+            int x = pad + S(18) + S(12), avail = Width - x - pad - S(8);
+            int tW = TextRenderer.MeasureText(t, mid, Size.Empty, TextFormatFlags.NoPadding).Width;
+            if (a.Length == 0 || tW > avail * 0.7) TextRenderer.DrawText(g, t, mid, new Rectangle(x, row.Y, avail, row.Height), col, F);
+            else
+            {
+                TextRenderer.DrawText(g, t, mid, new Rectangle(x, row.Y, tW + S(2), row.Height), col, F);
+                int sx2 = x + tW + S(10);
+                using (var pen = new Pen(p.Line)) g.DrawLine(pen, sx2, row.Y + S(10), sx2, row.Bottom - S(10));
+                TextRenderer.DrawText(g, a, mid, new Rectangle(sx2 + S(10), row.Y, Math.Max(10, x + avail - sx2 - S(10)), row.Height), isCur ? p.Accent : p.Dim, F);
+            }
+        }
+        g.Clip = clip;
+        if (vis.Count == 0)
+            TextRenderer.DrawText(g, pl.Count == 0 ? "재생목록이 비어 있어요.\n[추가]로 음악 파일을 넣어 주세요." : "찾는 곡이 없어요.", Font, new Rectangle(0, rList.Y + S(40), Width, S(70)), p.Dim, (F & ~TextFormatFlags.SingleLine) | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
+        else if (MaxScroll(vis.Count) > 0) // 가는 스크롤 막대
+        {
+            int th = Math.Max(S(24), rList.Height * rList.Height / (vis.Count * RowH));
+            int ty = rList.Y + (int)((long)(rList.Height - th) * scroll / MaxScroll(vis.Count));
+            RoundRect(g, new Rectangle(Width - S(7), ty, S(4), th), Themes.Blend(p.Main, p.Fore, 0.28f));
+        }
+
+        using (var bg = new SolidBrush(BackColor)) { g.FillRectangle(bg, 0, 0, Width, rList.Y); g.FillRectangle(bg, 0, rList.Bottom, Width, Math.Max(0, Height - rList.Bottom)); }
 
         // 찾기 칸
         RoundRect(g, rSearch, p.Card, p.Line);
@@ -187,13 +226,13 @@ internal sealed class BgmPlayerView : Control
         // 지금 곡: 앨범 자리 · 제목 · 가수
         RoundRect(g, rArt, p.AccentSoft, null, S(10));
         using (var nf = new Font(Font.FontFamily, 34f)) TextRenderer.DrawText(g, "♪", nf, rArt, p.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-        string cur = BgmPlayer.CurrentPath ?? (pl.Count > 0 ? pl[Math.Clamp(BgmPlayer.Index, 0, pl.Count - 1)] : "");
+        string cur = BgmPlayer.CurrentPath ?? (pl.Count > 0 ? pl[Math.Clamp(BgmPlayer.Index >= 0 ? BgmPlayer.Index : BgmPlayer.ResumeIndex, 0, pl.Count - 1)] : "");
         var (ct, ca) = cur.Length > 0 ? Names(cur) : ("재생할 곡이 없어요", "");
         int tx = rArt.Right + S(14), tw = Width - tx - pad;
         TextRenderer.DrawText(g, ct, title, new Rectangle(tx, rArt.Y + S(2), tw, S(32)), p.Fore, F);
         if (ca.Length > 0) TextRenderer.DrawText(g, ca, mid, new Rectangle(tx, rArt.Y + S(36), tw, S(24)), p.Fore, F);
         string state = !BgmPlayer.Active ? "꺼져 있어요" : BgmPlayer.Paused ? "일시 정지" : "재생 중";
-        TextRenderer.DrawText(g, state + (pl.Count > 0 ? $" · {Math.Clamp(BgmPlayer.Index, 0, pl.Count - 1) + 1}/{pl.Count}" : ""), small, new Rectangle(tx, rArt.Y + S(62), tw, S(22)), p.Dim, F);
+        TextRenderer.DrawText(g, state + (pl.Count > 0 ? $" · {Math.Clamp(BgmPlayer.Index >= 0 ? BgmPlayer.Index : BgmPlayer.ResumeIndex, 0, pl.Count - 1) + 1}/{pl.Count}" : ""), small, new Rectangle(tx, rArt.Y + S(62), tw, S(22)), p.Dim, F);
 
         // 이전 · 재생/정지 · 다음
         CircleButton(g, rPrev, (gg, c, u, col) =>
@@ -251,43 +290,6 @@ internal sealed class BgmPlayerView : Control
             TextRenderer.DrawText(g, tab, mid, new Rectangle(rTab.X, rTab.Y, tw2 + S(8), rTab.Height), p.Fore, F);
             using (var pen = new Pen(p.Line)) g.DrawLine(pen, 0, rTab.Bottom, Width, rTab.Bottom);
             using (var pen = new Pen(p.Accent, Math.Max(2f, S(2)))) g.DrawLine(pen, rTab.X, rTab.Bottom, rTab.X + tw2 + S(8), rTab.Bottom);
-        }
-
-        // 재생목록
-        var vis = Visible();
-        scroll = Math.Clamp(scroll, 0, MaxScroll(vis.Count));
-        var clip = g.Clip;
-        g.SetClip(rList);
-        for (int n = 0; n < vis.Count; n++)
-        {
-            int idx = vis[n];
-            var row = new Rectangle(0, rList.Y + n * RowH - scroll, Width, RowH);
-            if (row.Bottom < rList.Y || row.Y > rList.Bottom) continue;
-            bool isCur = BgmPlayer.Active && idx == BgmPlayer.Index;
-            if (idx == selected) using (var b = new SolidBrush(Themes.Blend(p.Main, p.Accent, p.Dark ? 0.18f : 0.10f))) g.FillRectangle(b, row);
-            else if (n == hoverRow) using (var b = new SolidBrush(p.CardHover)) g.FillRectangle(b, row);
-            DrawCheck(g, new Rectangle(pad, row.Y + (row.Height - S(18)) / 2, S(18), S(18)), checkedRows.Contains(idx));
-            var (t, a) = Names(pl[idx]);
-            Color col = isCur ? p.Accent : p.Fore;
-            int x = pad + S(18) + S(12), avail = Width - x - pad - S(8);
-            int tW = TextRenderer.MeasureText(t, mid, Size.Empty, TextFormatFlags.NoPadding).Width;
-            if (a.Length == 0 || tW > avail * 0.7) TextRenderer.DrawText(g, t, mid, new Rectangle(x, row.Y, avail, row.Height), col, F);
-            else
-            {
-                TextRenderer.DrawText(g, t, mid, new Rectangle(x, row.Y, tW + S(2), row.Height), col, F);
-                int sx2 = x + tW + S(10);
-                using (var pen = new Pen(p.Line)) g.DrawLine(pen, sx2, row.Y + S(10), sx2, row.Bottom - S(10));
-                TextRenderer.DrawText(g, a, mid, new Rectangle(sx2 + S(10), row.Y, Math.Max(10, x + avail - sx2 - S(10)), row.Height), isCur ? p.Accent : p.Dim, F);
-            }
-        }
-        g.Clip = clip;
-        if (vis.Count == 0)
-            TextRenderer.DrawText(g, pl.Count == 0 ? "재생목록이 비어 있어요.\n[추가]로 음악 파일을 넣어 주세요." : "찾는 곡이 없어요.", Font, new Rectangle(0, rList.Y + S(40), Width, S(70)), p.Dim, (F & ~TextFormatFlags.SingleLine) | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
-        else if (MaxScroll(vis.Count) > 0) // 가는 스크롤 막대
-        {
-            int th = Math.Max(S(24), rList.Height * rList.Height / (vis.Count * RowH));
-            int ty = rList.Y + (int)((long)(rList.Height - th) * scroll / MaxScroll(vis.Count));
-            RoundRect(g, new Rectangle(Width - S(7), ty, S(4), th), Themes.Blend(p.Main, p.Fore, 0.28f));
         }
 
         // 아래 줄: 모두 선택 · ▲ ▼ · 추가 · 삭제 · 전체 재생시간
@@ -373,9 +375,9 @@ internal sealed class BgmPlayerView : Control
         if (e.Button != MouseButtons.Left) return;
         var pt = e.Location;
         var pl = BgmPlayer.Playlist;
-        if (rPrev.Contains(pt)) { if (!BgmPlayer.Active) { if (pl.Count > 0) BgmPlayer.Start(Math.Max(0, BgmPlayer.Index)); } BgmPlayer.Previous(); }
+        if (rPrev.Contains(pt)) { if (!BgmPlayer.Active) { if (pl.Count > 0) BgmPlayer.Start(BgmPlayer.ResumeIndex); } BgmPlayer.Previous(); }
         else if (rPlay.Contains(pt)) { if (!BgmPlayer.Toggle()) AddSongs(); }
-        else if (rNext.Contains(pt)) { if (!BgmPlayer.Active) { if (pl.Count > 0) BgmPlayer.Start(Math.Max(0, BgmPlayer.Index)); } else BgmPlayer.Next(); }
+        else if (rNext.Contains(pt)) { if (!BgmPlayer.Active) { if (pl.Count > 0) BgmPlayer.Start(BgmPlayer.ResumeIndex); } else BgmPlayer.Next(); }
         else if (rRepeat.Contains(pt)) BgmPlayer.Mode = BgmPlayer.Mode == BgmMode.Single ? BgmMode.Sequential : BgmMode.Single;
         else if (rShuffle.Contains(pt)) BgmPlayer.Mode = BgmPlayer.Mode == BgmMode.Shuffle ? BgmMode.Sequential : BgmMode.Shuffle;
         else if (rSpeaker.Contains(pt)) { if (BgmPlayer.Volume > 0) { savedVolume = BgmPlayer.Volume; BgmPlayer.Volume = 0; } else BgmPlayer.Volume = Math.Max(10, savedVolume); }
