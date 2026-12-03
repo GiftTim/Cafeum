@@ -86,6 +86,9 @@ internal static class Pomodoro
     private static readonly System.Windows.Forms.Timer timer = new() { Interval = 100 };
     private static long targetTick;
     private static readonly PomoAudio audio = new();
+
+    /// <summary>타이머가 돌면서 자기 음악을 틀고 있는가(이때는 배경음악이 비켜 준다 — 뽀모도로가 우선).</summary>
+    public static bool MusicPlaying => State == PomoState.Running && Current.SoundEnabled && Current.SoundPaths.Count > 0;
     private static bool wired;
 
     public static PomoTimerDef Current => S.Timers[Math.Clamp(S.CurrentMode, 0, S.Timers.Count - 1)];
@@ -319,6 +322,7 @@ internal sealed class PomoAudio
     public void Play(PomoTimerDef d)
     {
         if (!d.SoundEnabled || d.SoundPaths.Count == 0) { Stop(); return; }
+        if (BgmPlayer.Active) BgmPlayer.Stop(); // 뽀모도로 음악이 우선: 배경음악은 저절로 끈다
         if (open && def == d) { if (paused) { Mci($"play {Alias}"); paused = false; } poll.Start(); return; }
         Stop();
         def = d; seq = 0; fails = 0;

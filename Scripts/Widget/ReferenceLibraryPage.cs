@@ -19,6 +19,8 @@ internal sealed class ReferenceLibraryPage : Panel
     private readonly TextBox search = new();
     private readonly PillButton addButton = new("+  추가하기") { Primary = true };
     private readonly FullScreenButton fullButton = new();
+    private readonly MusicButton musicButton = new();
+    private readonly GlyphIconButton refreshButton = new("", "새로고침 (F5)", 11f);
     private LibraryPalette? p;
     private string vault = "";
     private string by = "전체"; // 검색 기준: 전체 · 제목 · 내용 · 글쓴이
@@ -62,6 +64,9 @@ internal sealed class ReferenceLibraryPage : Panel
         head.Controls.Add(searchBox);
         head.Controls.Add(addButton);
         head.Controls.Add(fullButton);
+        head.Controls.Add(musicButton);
+        head.Controls.Add(refreshButton);
+        refreshButton.Click += (_, _) => Reload();
         fullButton.Click += (_, _) => FullScreenRequested?.Invoke();
         head.Resize += (_, _) => LayoutHead();
 
@@ -81,6 +86,8 @@ internal sealed class ReferenceLibraryPage : Panel
     {
         double k = DeviceDpi / 96.0;
         fullButton.SetBounds(head.Width - (int)(24 * k) - (int)(40 * k), (int)(8 * k), (int)(40 * k), (int)(40 * k)); // 오른쪽 위 구석(옆에는 아무것도 두지 않는다)
+        musicButton.SetBounds(fullButton.Left - (int)(4 * k) - (int)(40 * k), fullButton.Top, (int)(40 * k), (int)(40 * k)); // 그 왼쪽: 배경음악 음표
+        refreshButton.SetBounds(musicButton.Left - (int)(4 * k) - (int)(40 * k), fullButton.Top, (int)(40 * k), (int)(40 * k)); // 그 왼쪽: 새로고침
         searchBox.Location = new Point(head.Width - (int)(24 * k) - searchBox.Width, fullButton.Bottom + (int)(10 * k)); // 그 밑
         addButton.Location = new Point(searchBox.Right - addButton.Width, searchBox.Bottom + (int)(10 * k)); // 검색칸 바로 밑, 오른쪽 끝에 맞춤
         strip.Top = fullButton.Bottom + (int)(10 * k); // 작품 동그라미도 전체 화면 버튼 밑으로
@@ -165,8 +172,10 @@ internal sealed class ReferenceLibraryPage : Panel
         search.ForeColor = pal.Fore;
         strip.SetPalette(pal);
         addButton.SetPalette(pal);
-        fullButton.BackColor = pal.Main; // 도서관 바탕색과 똑같이(주변에 다른 색 네모가 비치지 않게)
+        fullButton.BackColor = musicButton.BackColor = refreshButton.BackColor = pal.Main; // 도서관 바탕색과 똑같이(주변에 다른 색 네모가 비치지 않게)
         fullButton.SetPalette(pal);
+        musicButton.SetPalette(pal);
+        refreshButton.SetPalette(pal);
         view.SetPalette(pal);
         searchBox.Invalidate();
     }

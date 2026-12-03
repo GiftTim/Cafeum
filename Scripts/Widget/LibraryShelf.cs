@@ -135,6 +135,7 @@ internal static class LibraryShelf
     {
         int files = 0, lists = 0;
         var loose = new List<string>();
+        var added = new List<string>();
         foreach (var p in paths)
         {
             if (File.Exists(p)) { loose.Add(p); continue; }
@@ -145,11 +146,50 @@ internal static class LibraryShelf
             string name = Path.GetFileName(p.TrimEnd('\\', '/'));
             string list = UniqueDir(RootOf(vault), CleanName(name.Length > 0 ? name : "새 목록"));
             Directory.CreateDirectory(list);
-            files += AddFiles(list, found).Count;
+            var inList = AddFiles(list, found);
+            files += inList.Count; added.AddRange(inList);
             lists++;
         }
-        files += AddFiles(destDir, loose).Count;
+        var top = AddFiles(destDir, loose);
+        files += top.Count; added.AddRange(top);
+        MakeImageCovers(vault, added);
         return (files, lists);
+    }
+
+    private static readonly string[] CoverImageExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
+
+    /// <summary>새로 들어온 그림 파일은 400×600 표지로 줄여(칸을 꽉 채우고 넘친 곳은 자름) 책 속성의 표지로 자동으로 만든다. 이미 표지가 있으면 건드리지 않는다.</summary>
+    private static readonly HashSet<string> coverFailed = new(StringComparer.OrdinalIgnoreCase); // 못 읽은 그림(이번 실행 동안 다시 시도하지 않는다)
+
+    /// <summary>목록을 읽을 때: 표지가 없는 그림 파일(도서관 · 작품 참고 자료 어디든)에 400×600 표지를 만들어 넣는다. 한 번에 최대 30장. 만든 게 있으면 true.</summary>
+    public static bool EnsureImageCovers(string vault, IEnumerable<string> files)
+    {
+        var all = LibraryProps.LoadAll(vault);
+        var todo = files.Where(f => CoverImageExt.Contains(Path.GetExtension(f).ToLowerInvariant()) && !coverFailed.Contains(f)
+            && !(all.TryGetValue(Path.GetFileName(f), out var pr) && pr.Cover.Length > 0)).Take(30).ToList();
+        if (todo.Count == 0) return false;
+        MakeImageCovers(vault, todo);
+        foreach (var f in todo) if (!(LibraryProps.Get(vault, Path.GetFileName(f)).Cover.Length > 0)) coverFailed.Add(f);
+        return true;
+    }
+
+    public static void MakeImageCovers(string vault, IEnumerable<string> addedFiles)
+    {
+        foreach (var f in addedFiles)
+        {
+            if (!CoverImageExt.Contains(Path.GetExtension(f).ToLowerInvariant())) continue;
+            try
+            {
+                string key = Path.GetFileName(f);
+                var pr = LibraryProps.Get(vault, key);
+                if (pr.Cover.Length > 0) continue;
+                if (new FileInfo(f).Length > 40L * 1024 * 1024) continue;
+                using var src = ImageLoader.Decode(File.ReadAllBytes(f), f); // webp도 읽는다(GDI+는 못 읽어 SkiaSharp를 쓴다)
+                pr.Cover = LibraryProps.SaveCover(vault, src);
+                LibraryProps.Set(vault, key, pr);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException or ArgumentException or System.Runtime.InteropServices.ExternalException) { } // 못 읽는 그림은 표지 없이 그대로
+        }
     }
 
     // ───────── 즐겨찾기(서가의 자료) ─────────
@@ -173,6 +213,57 @@ internal static class LibraryShelf
         Directory.CreateDirectory(RootOf(vault));
         SafeFile.WriteAllText(FavFile(vault), string.Join("\r\n", favs), new System.Text.UTF8Encoding(false));
         return on;
+    }
+
+    /// <summary>책의 이름(파일 이름, 확장자는 그대로)을 바꾼다. 즐겨찾기 · 속성 · 작품에 적힌 독서상태 · 대여 기록도 새 이름으로 옮긴다. 새 경로를 돌려준다(이름이 같으면 그대로).</summary>
+    public static string RenameBook(string vault, string path, string newTitle)
+    {
+        string ext = Path.GetExtension(path);
+        string clean = newTitle.Trim();
+        foreach (char c in Path.GetInvalidFileNameChars()) clean = clean.Replace(c, ' ');
+        clean = clean.Trim().TrimEnd('.');
+        if (clean.Length == 0 || clean.StartsWith('.')) throw new IOException("이름을 적어 주세요(점으로 시작할 수 없어요).");
+        string oldName = Path.GetFileName(path), newName = clean + ext;
+        if (string.Equals(oldName, newName, StringComparison.Ordinal)) return path;
+        string dest = Path.Combine(Path.GetDirectoryName(path)!, newName);
+        if (File.Exists(dest) && !string.Equals(dest, path, StringComparison.OrdinalIgnoreCase)) throw new IOException($"같은 이름의 자료가 이미 있어요: {newName}");
+        File.Move(path, dest);
+
+        // 도서관 즐겨찾기(경로 기준)
+        try
+        {
+            if (IsUnder(path, RootOf(vault)) || IsUnder(dest, RootOf(vault)))
+            {
+                var favs = Favorites(vault);
+                string oldRel = Rel(vault, path);
+                if (favs.Remove(oldRel))
+                {
+                    favs.Add(Rel(vault, dest));
+                    SafeFile.WriteAllText(FavFile(vault), string.Join("\r\n", favs), new System.Text.UTF8Encoding(false));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        LibraryProps.Rename(vault, oldName, newName);
+
+        // 작품이 가진 참고 자료면 그 작품의 기록(독서상태 · 즐겨찾기 · 대여)도
+        try
+        {
+            string? refDir = Path.GetDirectoryName(dest);
+            string? novelDir = refDir == null ? null : Path.GetDirectoryName(refDir);
+            if (novelDir != null && NovelStore.IsReferencePath(dest))
+            {
+                var meta = NovelStore.LoadMeta(novelDir);
+                bool changed = false;
+                if (meta.RefStatus != null && meta.RefStatus.Remove(oldName, out var st)) { meta.RefStatus[newName] = st; changed = true; }
+                if (meta.RefLoans != null && meta.RefLoans.Remove(oldName, out var lo)) { meta.RefLoans[newName] = lo; changed = true; }
+                if (meta.RefFavorites != null && meta.RefFavorites.Remove(oldName)) { meta.RefFavorites.Add(newName); changed = true; }
+                if (changed) NovelStore.SaveMeta(novelDir, meta);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return dest;
     }
 
     // ───────── 검색용: 글쓴이 · 내용 ─────────

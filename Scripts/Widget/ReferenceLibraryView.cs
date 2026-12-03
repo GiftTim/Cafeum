@@ -26,6 +26,8 @@ internal sealed class ReferenceLibraryView : Control
 
     private LibraryPalette? p;
     private string vault = "";
+    private Dictionary<string, LibraryProps.Props> props = new(StringComparer.OrdinalIgnoreCase); // 책 속성(표지 · 태그 · 글쓴이 · 상태), 파일 이름으로 찾는다
+    private LibraryProps.Props? PropsOf(Item it) => props.TryGetValue(it.Name, out var pr) ? pr : null;
     private List<Item> novelItems = new(), libItems = new(), folders = new();
     private string? novelFilter;      // 고른 작품 폴더(없으면 전체)
     private readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase); // 펼쳐 둔 목록(폴더)
@@ -37,7 +39,7 @@ internal sealed class ReferenceLibraryView : Control
     private readonly HashSet<string> checkedPaths = new(StringComparer.OrdinalIgnoreCase);
     private int offset, hoverRow = -1, hoverPart, dropRow = -1;
     private bool dropRoot;            // 목록 안의 자료를 목록 밖(도서관 맨 위)에 놓으려는 중
-    private int sortCol = -1;         // 머리를 눌러 고른 정렬 열(없으면 작품 · 이름 순). 0 ★ · 1 제목 · 2 종류 · 3 크기 · 4 진행 · 5 수정일
+    private int sortCol = -1;         // 머리를 눌러 고른 정렬 열(없으면 작품 · 이름 순). 0 ★ · 1 제목 · 2 종류 · 3 크기 · 4 진행 · 5 수정일 · 6 위치 · 7 글쓴이
     private bool sortAsc = true;
     private ContextMenuStrip? menu;
 
@@ -84,6 +86,8 @@ internal sealed class ReferenceLibraryView : Control
     /// <summary>작품 참고 자료 · 도서관 서가를 다시 읽는다(독서상태 · 즐겨찾기 · 읽은 진행률 포함). 보던 자리는 되도록 그대로 둔다.</summary>
     public void Reload()
     {
+        props = vault.Length > 0 ? LibraryProps.LoadAll(vault) : new(StringComparer.OrdinalIgnoreCase);
+        bool covered = false; // 아래에서 목록을 다 읽은 뒤, 표지 없는 그림에 400×600 표지를 만든다
         var nov = new List<Item>();
         var lib = new List<Item>();
         var fol = new List<Item>();
@@ -127,6 +131,11 @@ internal sealed class ReferenceLibraryView : Control
             }
         }
         novelItems = nov; libItems = lib; folders = fol;
+        if (vault.Length > 0)
+        {
+            covered = LibraryShelf.EnsureImageCovers(vault, lib.Concat(nov).Select(i => i.Path));
+            if (covered) props = LibraryProps.LoadAll(vault);
+        }
         expanded.RemoveWhere(e => !folders.Any(f => SamePath(f.Path, e))); // 없어진 목록은 펼침에서 뺀다
         if (addTarget != null && !expanded.Contains(addTarget)) addTarget = null;
         var all = novelItems.Concat(libItems).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -141,6 +150,8 @@ internal sealed class ReferenceLibraryView : Control
 
     public void SetQuery(string q, string by = "전체") { q = q.Trim(); if (q == query && by == queryBy) return; query = q; queryBy = by; offset = 0; Invalidate(); }
 
+    private string AuthorOf(Item it) => PropsOf(it) is { Author.Length: > 0 } pr ? pr.Author : AuthorOf(it.Path);
+    private bool TagHit(Item it) => PropsOf(it) is { } pr && pr.Tags.Any(tg => Has(tg, query));
     private string AuthorOf(string path) { if (!authorCache.TryGetValue(path, out var a)) authorCache[path] = a = Directory.Exists(path) ? "" : LibraryShelf.AuthorOf(path); return a; }
     private string ContentOf(string path) { if (!contentCache.TryGetValue(path, out var c)) contentCache[path] = c = Directory.Exists(path) ? "" : LibraryShelf.ReadText(path); return c; }
     private static bool Has(string s, string q) => s.Contains(q, StringComparison.CurrentCultureIgnoreCase);
@@ -160,7 +171,8 @@ internal sealed class ReferenceLibraryView : Control
         query.Length == 0
         || (queryBy is "전체" or "제목" && Has(i.Name, query))
         || (queryBy == "전체" && Has(i.Novel, query))
-        || (queryBy is "전체" or "글쓴이" && Has(AuthorOf(i.Path), query))
+        || (queryBy is "전체" or "글쓴이" && Has(AuthorOf(i), query))
+        || (queryBy == "전체" && TagHit(i))
         || (queryBy is "전체" or "내용" && Has(ContentOf(i.Path), query));
 
     private IEnumerable<Item> Files()
@@ -181,6 +193,7 @@ internal sealed class ReferenceLibraryView : Control
             2 => sortAsc ? q.OrderBy(i => i.Kind, StringComparer.CurrentCulture) : q.OrderByDescending(i => i.Kind, StringComparer.CurrentCulture),
             3 => sortAsc ? q.OrderBy(i => i.Size) : q.OrderByDescending(i => i.Size),
             4 => sortAsc ? q.OrderBy(i => i.Progress) : q.OrderByDescending(i => i.Progress),
+            7 => sortAsc ? q.OrderBy(i => AuthorOf(i), NaturalStringComparer.Instance) : q.OrderByDescending(i => AuthorOf(i), NaturalStringComparer.Instance),
             6 => sortAsc ? q.OrderBy(i => i.Novel, NaturalStringComparer.Instance) : q.OrderByDescending(i => i.Novel, NaturalStringComparer.Instance),
             _ => sortAsc ? q.OrderBy(i => i.Modified) : q.OrderByDescending(i => i.Modified),
         };
@@ -320,15 +333,17 @@ internal sealed class ReferenceLibraryView : Control
     private bool Selecting => checkedPaths.Count > 0;
     private Rectangle TableRect => new(0, 0, Math.Max(S(120), Width), Math.Max(10, Height));
 
-    private sealed record Cols(int Star, int Cover, int Holder, int Mod, int Progress, int Size, int Kind, int TitleW, int TitleX);
+    private sealed record Cols(int Star, int Cover, int Holder, int Mod, int Progress, int Size, int Kind, int TitleW, int TitleX, int Author);
 
-    private const int WStar = 60, WCover = 72, WHolder = 150, WMod = 112, WProg = 70, WSize = 90, WKind = 100;
+    private const int WStar = 60, WCover = 72, WHolder = 150, WMod = 112, WProg = 70, WSize = 90, WKind = 100, WAuthor = 72; // 글쓴이 열은 표지 열과 같은 길이
 
     /// <summary>표의 열 자리: ★ · 표지는 맨 왼쪽, 나머지는 오른쪽 끝에서부터. 좁으면 종류 → 크기 → 진행 → 위치 순서로 뺀다(제목은 좁아져도 150은 남긴다).</summary>
     private Cols ColumnsFor(Rectangle tr)
     {
-        int star = tr.X, cover = star + S(WStar), titleX = cover + S(WCover);
+        int star = tr.X, cover = star + S(WStar), authorX = cover + S(WCover);
         int avail = tr.Width - S(WStar) - S(WCover) - S(WMod) - S(150);
+        bool author = avail >= S(WAuthor); if (author) avail -= S(WAuthor); // 표지와 제목 사이
+        int titleX = authorX + (author ? S(WAuthor) : 0);
         bool holder = avail >= S(WHolder); if (holder) avail -= S(WHolder);
         bool prog = avail >= S(WProg); if (prog) avail -= S(WProg);
         bool size = avail >= S(WSize); if (size) avail -= S(WSize);
@@ -339,7 +354,7 @@ internal sealed class ReferenceLibraryView : Control
         int sizeX = size ? (x -= S(WSize)) : -1;
         int kindX = kind ? (x -= S(WKind)) : -1;
         int holderX = holder ? (x -= S(WHolder)) : -1;
-        return new Cols(star, cover, holderX, mod, progress, sizeX, kindX, Math.Max(10, x - titleX - S(12)), titleX);
+        return new Cols(star, cover, holderX, mod, progress, sizeX, kindX, Math.Max(10, x - titleX - S(12)), titleX, author ? authorX : -1);
     }
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); ClampOffset(); }
@@ -357,6 +372,7 @@ internal sealed class ReferenceLibraryView : Control
         if (c.Kind >= 0 && pt.X >= c.Kind) return 2;
         if (c.Holder >= 0 && pt.X >= c.Holder) return 6;
         if (pt.X < c.Cover) return 0;
+        if (c.Author >= 0 && pt.X >= c.Author && pt.X < c.TitleX) return 7;
         return pt.X < c.TitleX ? -1 : 1; // 표지 머리는 정렬 없음
     }
 
@@ -475,7 +491,7 @@ internal sealed class ReferenceLibraryView : Control
         {
             // 머리를 누르면 그 열로 정렬하고, 같은 열을 다시 누르면 위아래(오름 · 내림)가 바뀐다
             if (sortCol == h) sortAsc = !sortAsc;
-            else { sortCol = h; sortAsc = h is 0 or 1 or 2 or 6; } // 제목 · 종류는 가나다 순부터, ★은 즐겨찾기가 위로, 크기 · 진행 · 수정일은 큰 것(최근)부터
+            else { sortCol = h; sortAsc = h is 0 or 1 or 2 or 6 or 7; } // 제목 · 종류는 가나다 순부터, ★은 즐겨찾기가 위로, 크기 · 진행 · 수정일은 큰 것(최근)부터
             offset = 0;
             Invalidate();
             return;
@@ -605,6 +621,7 @@ internal sealed class ReferenceLibraryView : Control
         cm.Items.Add("열기", null, (_, _) => BeginInvoke(() => Open(it)));
         cm.Items.Add("PIP로 보기", null, (_, _) => BeginInvoke(() => Pip(it)));
         cm.Items.Add("탐색기에서 보기", null, (_, _) => ShowInExplorer(it));
+        cm.Items.Add("속성…", null, (_, _) => BeginInvoke(() => ShowProperties(it)));
         cm.Items.Add(new ToolStripSeparator());
         var moveTo = new ToolStripMenuItem(checkedPaths.Contains(it.Path) && checkedPaths.Count > 1 ? $"선택한 {checkedPaths.Count}개를 목록으로 옮기기" : "목록으로 옮기기");
         moveTo.DropDownItems.Add("도서관 맨 위로", null, (_, _) => BeginInvoke(() => MoveToShelf(DraggedPaths(it), LibraryShelf.RootOf(vault))));
@@ -624,6 +641,26 @@ internal sealed class ReferenceLibraryView : Control
         }
         if (Selecting) cm.Items.Add("선택 해제", null, (_, _) => { checkedPaths.Clear(); Invalidate(); });
         cm.Show(Cursor.Position);
+    }
+
+    private void ShowProperties(Item it)
+    {
+        if (vault.Length == 0) return;
+        using var dlg = new BookPropertiesDialog(vault, it.Name, LibraryShelf.AuthorOf(it.Path), PropsOf(it) ?? new LibraryProps.Props(), p);
+        if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK) return;
+        try
+        {
+            string key = it.Name;
+            if (dlg.NewTitle != Path.GetFileNameWithoutExtension(it.Name))
+            {
+                string now = LibraryShelf.RenameBook(vault, it.Path, dlg.NewTitle);
+                key = Path.GetFileName(now);
+                if (selectedPath != null && SamePath(selectedPath, it.Path)) selectedPath = now;
+            }
+            LibraryProps.Set(vault, key, dlg.Result);
+        }
+        catch (Exception ex) { Warn(ex.Message); Reload(); return; }
+        Reload();
     }
 
     private void RenameList(Item it)
@@ -647,9 +684,11 @@ internal sealed class ReferenceLibraryView : Control
     private void DrawCover(Graphics g, Item it, Cols c, Rectangle r, Font icon)
     {
         int w = S(38), h = S(46);
+        string? own = PropsOf(it) is { Cover.Length: > 0 } pc ? LibraryProps.CoverPath(vault, pc) : null; // 속성에서 넣은 표지 사진(2:3)
+        if (own != null) w = S(31);
         var cr = new Rectangle(c.Cover + (S(WCover) - w) / 2, r.Y + (r.Height - h) / 2, w, h);
         using var cp = LibraryPalette.Rounded(cr, S(6));
-        var th = CoverThumbs.Get(it.Path);
+        var th = CoverThumbs.Get(own ?? it.Path);
         if (th != null)
         {
             var st = g.Save(); g.SetClip(cp, CombineMode.Intersect);
@@ -661,6 +700,27 @@ internal sealed class ReferenceLibraryView : Control
             using var tb = new SolidBrush(p!.AccentSoft); g.FillPath(tb, cp);
             TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, cr, p.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
+    }
+
+    /// <summary>제목 밑 줄: 현재 상태(연재중 · 연재 중단 · 완결)와 #태그들을 작은 알약으로. 칸을 넘으면 잘라 낸다.</summary>
+    private void DrawTags(Graphics g, LibraryProps.Props pr, int x, int y, int maxW, Font small)
+    {
+        int h = S(20), right = x + Math.Max(0, maxW);
+        void Chip(string text, Color back, Color fore)
+        {
+            int cw = TextRenderer.MeasureText(text, small, Size.Empty, TextFormatFlags.NoPadding).Width + S(16);
+            if (x + cw > right) return;
+            var rc = new Rectangle(x, y, cw, h);
+            using (var path = LibraryPalette.Rounded(rc, h / 2)) using (var b = new SolidBrush(back)) g.FillPath(b, path);
+            TextRenderer.DrawText(g, text, small, rc, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            x += cw + S(5);
+        }
+        if (pr.Status.Length > 0)
+        {
+            Color sc = pr.Status switch { "완결" => Color.FromArgb(0x4C, 0x9A, 0x6A), "연재 중단" => Color.FromArgb(0xC0, 0x6A, 0x5A), _ => p!.Accent };
+            Chip(pr.Status, Themes.Blend(p!.Main, sc, p.Dark ? 0.30f : 0.16f), sc);
+        }
+        foreach (var tg in pr.Tags) Chip("#" + tg, Themes.Blend(p!.Main, p.Fore, 0.07f), p.Dim);
     }
 
     /// <summary>위치 칸의 알약: 도서관 자료는 "도서관"(강조색), 작품이 가진 참고 자료(빌려 간 것 포함)는 그 작품 이름(옅은 회색). 어느 자료든 결국 도서관 것이라 따로 색을 두지 않는다.</summary>
@@ -719,6 +779,7 @@ internal sealed class ReferenceLibraryView : Control
                     Shapes.Chevron(g, cp, c.Star + S(WStar) / 2f, r.Y + r.Height / 2f, 3.5f * u2, 2f * u2, expanded.Contains(it.Path) ? Arrow.Down : Arrow.Right);
                 TextRenderer.DrawText(g, "", icon, new Rectangle(tx, r.Y, S(22), r.Height), p.Accent, F | TextFormatFlags.HorizontalCenter);
                 TextRenderer.DrawText(g, it.Name, bold, new Rectangle(tx + S(30), r.Y, Math.Max(10, c.TitleW - S(30)), r.Height), p.Fore, F);
+                if (c.Holder >= 0) DrawHolder(g, it, c, r, small); // 목록은 모두 도서관 소속
                 if (c.Kind >= 0) TextRenderer.DrawText(g, "목록", small, new Rectangle(c.Kind, r.Y, S(WKind), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
                 if (c.Size >= 0) TextRenderer.DrawText(g, $"{it.Size}개", small, new Rectangle(c.Size, r.Y, S(WSize), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
                 TextRenderer.DrawText(g, it.Modified == DateTime.MinValue ? "—" : it.Modified.ToString("yyyy-MM-dd"), small, new Rectangle(c.Mod, r.Y, S(WMod), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
@@ -746,8 +807,13 @@ internal sealed class ReferenceLibraryView : Control
             }
 
             // 제목은 왼쪽 정렬(아이콘 + 이름, 길면 줄임표), 나머지 열은 머리줄처럼 가운데
-            TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, new Rectangle(tx, r.Y, S(22), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, Path.GetFileNameWithoutExtension(it.Name), Font, new Rectangle(tx + S(30), r.Y, Math.Max(10, c.TitleX + c.TitleW - tx - S(30)), r.Height), p.Fore, F);
+            var itemProps = PropsOf(it);
+            bool hasTags = itemProps != null && (itemProps.Tags.Count > 0 || itemProps.Status.Length > 0);
+            int titleY = hasTags ? r.Y + S(5) : r.Y, titleH = hasTags ? S(28) : r.Height; // 태그가 있으면 제목은 위로 올리고 그 밑에 태그를 놓는다
+            TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, new Rectangle(tx, titleY, S(22), titleH), p.Dim, F | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, Path.GetFileNameWithoutExtension(it.Name), Font, new Rectangle(tx + S(30), titleY, Math.Max(10, c.TitleX + c.TitleW - tx - S(30)), titleH), p.Fore, F);
+            if (hasTags) DrawTags(g, itemProps!, tx + S(30), r.Y + S(31), c.TitleX + c.TitleW - tx - S(30), small);
+            if (c.Author >= 0) TextRenderer.DrawText(g, AuthorOf(it), small, new Rectangle(c.Author + S(4), r.Y, S(WAuthor) - S(8), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             if (c.Holder >= 0) DrawHolder(g, it, c, r, small);
             if (c.Kind >= 0) TextRenderer.DrawText(g, it.Kind, small, new Rectangle(c.Kind, r.Y, S(WKind), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
             if (c.Size >= 0) TextRenderer.DrawText(g, SizeText(it.Size), small, new Rectangle(c.Size, r.Y, S(WSize), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);
@@ -784,6 +850,7 @@ internal sealed class ReferenceLibraryView : Control
             if (sortCol == 0) SortArrow(c.Star + S(WStar) / 2f + S(18));
         }
         Head(99, "표지", c.Cover, S(WCover));
+        if (c.Author >= 0) Head(7, "글쓴이", c.Author, S(WAuthor));
         Head(1, "제목", c.TitleX, c.TitleW);
         if (c.Holder >= 0) Head(6, "위치", c.Holder, S(WHolder));
         if (c.Kind >= 0) Head(2, "종류", c.Kind, S(WKind));

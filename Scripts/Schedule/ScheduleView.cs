@@ -187,6 +187,8 @@ internal sealed class ScheduleView : Panel
     private readonly Panel topBar;
     private readonly DayPanel dayNote = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly FullScreenButton fullButton = new();
+    private readonly MusicButton musicButton = new();
+    private readonly GlyphIconButton refreshButton = new("", "새로고침 (F5)", 11f);
     private LibraryPalette? palette;
     private DateTime selected = DateTime.Today;
 
@@ -203,6 +205,8 @@ internal sealed class ScheduleView : Panel
         // 맨 위 가로줄(전체 화면 버튼): 아래 달력과 선으로 나눈다
         topBar = new Panel { Dock = DockStyle.Top, Height = 38 }; // 전체 화면 아이콘 높이만큼만(아이콘 32 + 위아래 3)
         topBar.Controls.Add(fullButton);
+        topBar.Controls.Add(musicButton);
+        topBar.Controls.Add(refreshButton);
         topBar.Paint += (_, e) => { using var pen = new Pen(palette?.Line ?? Color.Gainsboro); e.Graphics.DrawLine(pen, 0, topBar.Height - 1, topBar.Width, topBar.Height - 1); };
         topBar.Resize += (_, _) => PlaceFull();
         side.Controls.Add(dayNote);
@@ -213,6 +217,7 @@ internal sealed class ScheduleView : Panel
         Controls.Add(grid);
         Controls.Add(side);
         fullButton.Click += (_, _) => FullScreenRequested?.Invoke();
+        refreshButton.Click += (_, _) => RefreshView();
 
         grid.DateSelected += d => Select(d);
         grid.ViewChanged += _ => ApplyView();
@@ -236,9 +241,16 @@ internal sealed class ScheduleView : Panel
     }
 
     private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
-    private void PlaceFull() => fullButton.SetBounds(topBar.ClientSize.Width - S(12) - S(32), (topBar.ClientSize.Height - S(32)) / 2, S(32), S(32));
+    private void PlaceFull()
+    {
+        fullButton.SetBounds(topBar.ClientSize.Width - S(12) - S(32), (topBar.ClientSize.Height - S(32)) / 2, S(32), S(32));
+        musicButton.SetBounds(fullButton.Left - S(4) - S(32), fullButton.Top, S(32), S(32)); // 전체 화면 아이콘 왼쪽: 배경음악 음표
+        refreshButton.SetBounds(musicButton.Left - S(4) - S(32), fullButton.Top, S(32), S(32)); // 그 왼쪽: 새로고침
+    }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); topBar.Height = S(38); side.Width = S(260); PlaceFull(); }
     protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); topBar.Height = S(38); side.Width = S(260); PlaceFull(); }
+    /// <summary>F5 · 새로고침: 달력과 일정 목록을 다시 그린다.</summary>
+    public void RefreshView() => OnStoreChanged();
     private void OnStoreChanged() { if (IsHandleCreated) { calList.Fit(); grid.Invalidate(); mini.Invalidate(); calList.Invalidate(); dayNote.Invalidate(); } }
 
     /// <summary>월 보기에서는 작은 달력 대신 [오늘 날짜 + 오늘 찍어 둔 스케줄 목록]을, 주 보기에서는 작은 달력을 보인다. (오른쪽 아래 "내 스케줄"은 그대로)</summary>
@@ -263,10 +275,12 @@ internal sealed class ScheduleView : Panel
         BackColor = p.Main;
         side.BackColor = p.Side;
         topBar.BackColor = p.Dark ? p.Main : Color.White; // 전체 화면 아이콘 줄은 하얗게(어두운 테마에서는 본문색)
-        fullButton.BackColor = topBar.BackColor;
+        fullButton.BackColor = musicButton.BackColor = refreshButton.BackColor = topBar.BackColor;
         topBar.Invalidate();
         grid.SetPalette(p); mini.SetPalette(p); dayNote.SetPalette(p); calList.SetPalette(p);
         fullButton.SetPalette(p);
+        musicButton.SetPalette(p);
+        refreshButton.SetPalette(p);
     }
 
     private void CreateEntry(DateTime d, int startMin, int endMin, Point screen, DateTime? end = null)

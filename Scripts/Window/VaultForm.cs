@@ -183,6 +183,8 @@ internal sealed class VaultForm : Form
         Controls.Add(home);
         Controls.Add(titleBar); // 맨 나중에 넣어야 맨 위에 붙는다(Dock 순서)
         workspace.ChromeVisibilityChanged += v => { chromeOn = v && !fullScreen; titleBar.Visible = chromeOn; RecreateHandleFrame(); }; // 문서 몰입 모드에서는 제목줄도 숨긴다
+        BgmPlayer.UseVault(this.vaultPath); // 볼트 안에 Mp3 폴더를 만들고, 곡은 거기에 모은다
+        Shown += (_, _) => BgmPlayer.AutoStart(); // 카페움에 들어오면 미리 정해 둔 배경음악을 켠다
         Shown += (_, _) => RecreateHandleFrame(); // 창이 뜬 뒤에 제목줄 · 테두리 계산을 한 번 다시 시킨다
 
         FormClosing += (_, _) => workspace.CloseAll(); // 고친 글 · 읽던 자리를 저장하고 닫는다
@@ -205,7 +207,7 @@ internal sealed class VaultForm : Form
             else if (e.KeyCode == Keys.Escape && fullScreen) { ToggleFullScreenLikeLibrary(); e.Handled = true; } // 전체 화면은 Esc로도 나간다
             else if (e.KeyCode == Keys.F11) { ToggleFullScreenLikeLibrary(); e.Handled = true; } // F11 = 서재의 전체 화면과 같게(문서 안에서 눌러도 같다)
             else if (e.Control && e.KeyCode == Keys.Oemcomma) { AppShared.ShowSettings(this); e.Handled = true; }
-            else if (e.KeyCode == Keys.F5 && homeMode) { home.Reload(); e.Handled = true; }
+            else if (e.KeyCode == Keys.F5 && homeMode) { home.RefreshCurrent(); e.Handled = true; } // F5 = 새로고침(보이는 화면)
         };
 
         ApplyTheme(AppShared.LibraryTheme);

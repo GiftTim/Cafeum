@@ -335,7 +335,7 @@ internal static class NovelStore
     {
         try
         {
-            return new DirectoryInfo(vault).EnumerateDirectories().Where(IsShown)
+            return new DirectoryInfo(vault).EnumerateDirectories().Where(d => IsShown(d) && !d.Name.Equals(BgmPlayer.FolderName, StringComparison.OrdinalIgnoreCase)) // Mp3 폴더는 작품이 아니다
                 .OrderByDescending(LastEdited).Select(d => d.FullName).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(); }

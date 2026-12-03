@@ -34,7 +34,17 @@ internal sealed class NovelHome : Panel
     /// <summary>오른쪽 위의 전체 화면 버튼.</summary>
     public event Action? FullScreenRequested;
     private readonly FullScreenButton fullButton = new();
+    private readonly MusicButton musicButton = new();
+    private readonly GlyphIconButton refreshButton = new("", "새로고침 (F5)", 11f);
     public void SetFullScreenIcon(bool on) { fullButton.On = on; schedule.SetFullScreenIcon(on); refPage.SetFullScreenIcon(on); }
+
+    /// <summary>F5 · 새로고침 버튼: 지금 보이는 화면(도서관 · 스케줄러 · 내 서재)을 다시 읽는다.</summary>
+    public void RefreshCurrent()
+    {
+        if (refPage.Visible) refPage.Reload();
+        else if (schedule.Visible) schedule.RefreshView();
+        else Reload();
+    }
 
     /// <summary>[스케줄러]를 열고 닫는다(열면 서재 목록 대신 달력이 보인다).</summary>
     private void ShowSchedule(bool on)
@@ -115,8 +125,9 @@ internal sealed class NovelHome : Panel
         vaultButton.Click += (_, _) => System.Diagnostics.Process.Start("explorer.exe", $"\"{vaultPath}\"");
 
         top = new HomeHeader { Dock = DockStyle.Top };
-        top.Controls.AddRange(new Control[] { titleLabel, countLabel, subLabel, searchBox, newButton, vaultButton, fullButton });
+        top.Controls.AddRange(new Control[] { titleLabel, countLabel, subLabel, searchBox, newButton, vaultButton, fullButton, musicButton, refreshButton });
         fullButton.Click += (_, _) => FullScreenRequested?.Invoke();
+        refreshButton.Click += (_, _) => RefreshCurrent();
         top.Layout += (_, _) => LayoutTop();
 
         flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight };
@@ -212,6 +223,8 @@ internal sealed class NovelHome : Panel
     {
         int cx = top.ClientSize.Width / 2;
         fullButton.SetBounds(top.ClientSize.Width - S(24) - S(40), S(14), S(40), S(40)); // 오른쪽 위 구석
+        musicButton.SetBounds(fullButton.Left - S(4) - S(40), fullButton.Top, S(40), S(40)); // 그 왼쪽: 배경음악 음표
+        refreshButton.SetBounds(musicButton.Left - S(4) - S(40), fullButton.Top, S(40), S(40)); // 그 왼쪽: 새로고침
         int y = S(48);
         int tw = titleLabel.Width + S(10) + countLabel.Width;
         titleLabel.Location = new Point(cx - tw / 2, y);
@@ -281,6 +294,8 @@ internal sealed class NovelHome : Panel
         refPage.SetPalette(p);
         top.SetPalette(p);
         fullButton.SetPalette(p);
+        musicButton.SetPalette(p);
+        refreshButton.SetPalette(p);
         titleLabel.BackColor = countLabel.BackColor = subLabel.BackColor = Color.Transparent; // 창 테마 적용이 칠해 둔 바탕을 걷어 낸다(그라데이션이 비치게)
         titleLabel.ForeColor = p.Fore;
         countLabel.ForeColor = subLabel.ForeColor = emptyLabel.ForeColor = p.Dim;

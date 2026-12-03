@@ -168,11 +168,14 @@ internal sealed class LibraryPickerDialog : Form
     private void Load_()
     {
         var items = new List<PickerGrid.Item>();
+        var props = LibraryProps.LoadAll(vault);
         void Add(string path, string holder, bool lent)
         {
             long size = 0; DateTime mod = DateTime.MinValue;
             try { var fi = new FileInfo(path); size = fi.Length; mod = fi.LastWriteTime; } catch { }
-            items.Add(new PickerGrid.Item(path, Path.GetFileNameWithoutExtension(path), RefList.Kind(path), size, holder, mod, lent, LibraryShelf.AuthorOf(path)));
+            props.TryGetValue(Path.GetFileName(path), out var pr);
+            string author = pr is { Author.Length: > 0 } ? pr.Author : LibraryShelf.AuthorOf(path);
+            items.Add(new PickerGrid.Item(path, Path.GetFileNameWithoutExtension(path), RefList.Kind(path), size, holder, mod, lent, author, pr?.Tags, pr?.Status ?? ""));
         }
         string root = LibraryShelf.RootOf(vault);
         foreach (var f in LibraryShelf.FilesIn(root)) Add(f, "도서관", false);
@@ -231,6 +234,7 @@ internal sealed class LibraryPickerDialog : Form
             q.Length == 0
             || (by is "전체" or "제목" && i.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase))
             || (by is "전체" or "글쓴이" && i.Author.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+            || (by == "전체" && i.Tags != null && i.Tags.Any(tg => tg.Contains(q, StringComparison.CurrentCultureIgnoreCase)))
             || (by is "전체" or "내용" && ContentOf(i.Path).Contains(q, StringComparison.CurrentCultureIgnoreCase));
         grid.LocationFilter = location;
         var shown = all.Where(i => (location == null || i.Holder == location) && Hit(i)).ToList();
@@ -252,7 +256,7 @@ internal sealed class LibraryPickerDialog : Form
 internal static class CoverThumbs
 {
     private static readonly Dictionary<string, Image?> Cache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif" };
+    private static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
 
     /// <summary>이미지 자료는 작은 표지(88×112)로, 그 밖의 자료나 너무 큰 파일은 null — 부르는 쪽이 종류 아이콘 칸으로 그린다.</summary>
     public static Image? Get(string path)
@@ -264,7 +268,7 @@ internal static class CoverThumbs
         {
             if (ImageExt.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant()) && new FileInfo(path).Length < 8L * 1024 * 1024)
             {
-                using var src = Image.FromFile(path);
+                using var src = ImageLoader.Decode(File.ReadAllBytes(path), path);
                 var bmp = new Bitmap(88, 112);
                 using var g = Graphics.FromImage(bmp);
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -284,7 +288,7 @@ internal static class CoverThumbs
 internal sealed class PickerGrid : Control
 {
     /// <summary>Holder: 지금 자료가 있는 곳("도서관" 또는 빌려 간 작품 이름). Lent: 다른 작품에 대여 중(고를 수 없다).</summary>
-    internal sealed record Item(string Path, string Title, string Kind, long Size, string Holder, DateTime Modified, bool Lent, string Author);
+    internal sealed record Item(string Path, string Title, string Kind, long Size, string Holder, DateTime Modified, bool Lent, string Author, List<string>? Tags = null, string Status = "");
 
     private LibraryPalette? p;
     private List<Item> source = new(), items = new();
@@ -327,6 +331,7 @@ internal sealed class PickerGrid : Control
     {
         IOrderedEnumerable<Item> o = sortCol switch
         {
+            5 => sortAsc ? source.OrderBy(i => i.Author, NaturalStringComparer.Instance) : source.OrderByDescending(i => i.Author, NaturalStringComparer.Instance),
             2 => sortAsc ? source.OrderBy(i => i.Kind, StringComparer.CurrentCulture) : source.OrderByDescending(i => i.Kind, StringComparer.CurrentCulture),
             3 => sortAsc ? source.OrderBy(i => i.Size) : source.OrderByDescending(i => i.Size),
             4 => sortAsc ? source.OrderBy(i => i.Modified) : source.OrderByDescending(i => i.Modified),
@@ -339,14 +344,14 @@ internal sealed class PickerGrid : Control
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); page = Math.Clamp(page, 0, PageCount - 1); PageChanged?.Invoke(); }
 
-    // 열 자리: [체크][번호][표지] 제목(남는 폭) [종류][크기][목록][등록일]
-    private sealed record Cols(int Check, int No, int Cover, int Title, int TitleW, int Kind, int Size, int List, int Date);
+    // 열 자리: [체크][표지][글쓴이] 제목(남는 폭) [종류][크기][위치][등록일]
+    private sealed record Cols(int Check, int Cover, int Author, int Title, int TitleW, int Kind, int Size, int List, int Date);
     private Cols C()
     {
-        int w = Width, wCheck = S(56), wNo = S(54), wCover = S(84), wKind = S(86), wSize = S(86), wList = S(150), wDate = S(112);
-        int x = wCheck + wNo + wCover;
-        int rest = w - (wCheck + wNo + wCover + wKind + wSize + wList + wDate);
-        return new Cols(0, wCheck, wCheck + wNo, x, Math.Max(S(120), rest), x + Math.Max(S(120), rest), x + Math.Max(S(120), rest) + wKind, x + Math.Max(S(120), rest) + wKind + wSize, x + Math.Max(S(120), rest) + wKind + wSize + wList);
+        int w = Width, wCheck = S(56), wCover = S(84), wAuthor = S(100), wKind = S(86), wSize = S(86), wList = S(150), wDate = S(112);
+        int x = wCheck + wCover + wAuthor;
+        int tw = Math.Max(S(120), w - (wCheck + wCover + wAuthor + wKind + wSize + wList + wDate));
+        return new Cols(0, wCheck, wCheck + wCover, x, tw, x + tw, x + tw + wKind, x + tw + wKind + wSize, x + tw + wKind + wSize + wList);
     }
 
     private IEnumerable<Item> PageItems() => items.Skip(page * PerPage).Take(PerPage);
@@ -360,7 +365,7 @@ internal sealed class PickerGrid : Control
         base.OnMouseMove(e);
         int r = RowAt(e.Location);
         if (r != hover) { hover = r; Invalidate(); }
-        Cursor = r >= 0 || e.Y < HeaderH && e.X < C().No ? Cursors.Hand : Cursors.Default;
+        Cursor = r >= 0 || e.Y < HeaderH && e.X < C().Cover ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; Invalidate(); }
@@ -374,14 +379,14 @@ internal sealed class PickerGrid : Control
             var cc = C();
             if (e.X >= cc.List && e.X < cc.Date) { LocationClicked?.Invoke(); return; } // [위치]: 어느 곳(도서관 · 작품)의 자료만 볼지 고른다
             // 머리 글자를 누르면 그 열로 정렬, 같은 열을 다시 누르면 위아래 바뀜(등록일: 최신순 ↔ 오래된 순)
-            int col = e.X >= cc.Date ? 4 : e.X >= cc.Size && e.X < cc.List ? 3 : e.X >= cc.Kind && e.X < cc.Size ? 2 : e.X >= cc.Title && e.X < cc.Kind ? 1 : -1;
+            int col = e.X >= cc.Date ? 4 : e.X >= cc.Size && e.X < cc.List ? 3 : e.X >= cc.Kind && e.X < cc.Size ? 2 : e.X >= cc.Title && e.X < cc.Kind ? 1 : e.X >= cc.Author && e.X < cc.Title ? 5 : -1;
             if (col > 0)
             {
-                if (sortCol == col) sortAsc = !sortAsc; else { sortCol = col; sortAsc = col is 1 or 2; }
+                if (sortCol == col) sortAsc = !sortAsc; else { sortCol = col; sortAsc = col is 1 or 2 or 5; }
                 Resort(); page = 0; Invalidate(); PageChanged?.Invoke();
                 return;
             }
-            if (e.X < cc.No && items.Count > 0)
+            if (e.X < cc.Cover && items.Count > 0)
             {
                 if (AllChecked) foreach (var i in items) Checked.Remove(i.Path); else foreach (var i in items.Where(i => !i.Lent)) Checked.Add(i.Path); // 머리의 체크: 찾은 자료 중 빌릴 수 있는 것 전체
                 Invalidate(); CheckedChanged?.Invoke();
@@ -428,7 +433,7 @@ internal sealed class PickerGrid : Control
         // 표 머리(둥근 띠): [☐] 도서 · 표지 · 제목 …
         using (var hp = LibraryPalette.Rounded(new Rectangle(0, 0, Width - 1, HeaderH), S(10))) using (var hb = new SolidBrush(Themes.Blend(p.Main, p.Fore, p.Dark ? 0.10f : 0.05f))) g.FillPath(hb, hp);
         int cb = S(20);
-        DrawCheck(g, new Rectangle(c.Check + (c.No - cb) / 2, (HeaderH - cb) / 2, cb, cb), AllChecked);
+        DrawCheck(g, new Rectangle(c.Check + (c.Cover - cb) / 2, (HeaderH - cb) / 2, cb, cb), AllChecked);
         void Head(string t, int x, int w, bool left = false, int col = -1)
         {
             bool on = col == sortCol;
@@ -451,7 +456,7 @@ internal sealed class PickerGrid : Control
             using var pen = new Pen(col, Math.Max(1.4f, 1.5f * u)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round, LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
             Shapes.Chevron(g, pen, rc.X + rc.Width / 2f + tw / 2f + S(10), HeaderH / 2f, 3.5f * u, 2f * u, Arrow.Down);
         }
-        Head("번호", c.No, c.Cover - c.No); Head("표지", c.Cover, c.Title - c.Cover); Head("제목", c.Title, c.TitleW, left: true, col: 1);
+        Head("표지", c.Cover, c.Author - c.Cover); Head("글쓴이", c.Author, c.Title - c.Author, col: 5); Head("제목", c.Title, c.TitleW, col: 1);
         Head("종류", c.Kind, c.Size - c.Kind, col: 2); Head("크기", c.Size, c.List - c.Size, col: 3); HeadLoc(c.List, c.Date - c.List); Head("등록일", c.Date, Width - c.Date, col: 4);
 
         // 줄
@@ -465,11 +470,10 @@ internal sealed class PickerGrid : Control
             using (var pen = new Pen(line)) g.DrawLine(pen, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
 
             if (it.Lent) { using var dim = new SolidBrush(Color.FromArgb(120, p.Main)); g.FillRectangle(dim, r); } // 대여 중인 자료는 흐리게(고를 수 없다)
-            else DrawCheck(g, new Rectangle(c.Check + (c.No - cb) / 2, r.Y + (r.Height - cb) / 2, cb, cb), on);
-            TextRenderer.DrawText(g, (page * PerPage + n + 1).ToString(), Font, new Rectangle(c.No, r.Y, c.Cover - c.No, r.Height), p.Dim, Mid);
+            else DrawCheck(g, new Rectangle(c.Check + (c.Cover - cb) / 2, r.Y + (r.Height - cb) / 2, cb, cb), on);
 
             // 표지: 이미지는 작은 그림, 그 밖은 종류 아이콘 칸
-            var cr = new Rectangle(c.Cover + (c.Title - c.Cover - S(40)) / 2, r.Y + (r.Height - S(48)) / 2, S(40), S(48));
+            var cr = new Rectangle(c.Cover + (c.Author - c.Cover - S(40)) / 2, r.Y + (r.Height - S(48)) / 2, S(40), S(48));
             using (var cp = LibraryPalette.Rounded(cr, S(6)))
             {
                 var th = CoverThumbs.Get(it.Path);
@@ -485,13 +489,16 @@ internal sealed class PickerGrid : Control
                     TextRenderer.DrawText(g, NovelStore.ReferenceGlyph(it.Path), icon, cr, p.Accent, Mid);
                 }
             }
+            TextRenderer.DrawText(g, it.Author, small, new Rectangle(c.Author + S(4), r.Y, c.Title - c.Author - S(8), r.Height), p.Dim, Mid);
             var titleR = new Rectangle(c.Title + S(8), r.Y, c.TitleW - S(16), r.Height);
-            if (it.Author.Length > 0)
+            bool tagged = it.Status.Length > 0 || (it.Tags?.Count ?? 0) > 0;
+            if (tagged)
             {
-                TextRenderer.DrawText(g, it.Title, bold, new Rectangle(titleR.X, r.Y + S(7), titleR.Width, S(24)), it.Lent ? p.Dim : p.Fore, F);
-                TextRenderer.DrawText(g, "글쓴이 · " + it.Author, small, new Rectangle(titleR.X, r.Y + S(30), titleR.Width, S(20)), p.Dim, F);
+                // 제목은 가운데, 그 밑에 상태 · 태그 알약(가운데)
+                TextRenderer.DrawText(g, it.Title, bold, new Rectangle(titleR.X, r.Y + S(5), titleR.Width, S(26)), it.Lent ? p.Dim : p.Fore, Mid);
+                TagChips.Draw(g, p, it.Status, it.Tags, new Rectangle(titleR.X, r.Y + S(31), titleR.Width, S(20)), small, DeviceDpi);
             }
-            else TextRenderer.DrawText(g, it.Title, bold, titleR, it.Lent ? p.Dim : p.Fore, F);
+            else TextRenderer.DrawText(g, it.Title, bold, titleR, it.Lent ? p.Dim : p.Fore, Mid);
             TextRenderer.DrawText(g, it.Kind, small, new Rectangle(c.Kind, r.Y, c.Size - c.Kind, r.Height), p.Dim, Mid);
             TextRenderer.DrawText(g, SizeText(it.Size), small, new Rectangle(c.Size, r.Y, c.List - c.Size, r.Height), p.Dim, Mid);
 
@@ -506,6 +513,33 @@ internal sealed class PickerGrid : Control
         }
         if (items.Count == 0)
             TextRenderer.DrawText(g, emptyText, Font, new Rectangle(0, HeaderH + S(40), Width, S(80)), p.Dim, (F & ~TextFormatFlags.SingleLine) | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
+    }
+}
+
+/// <summary>제목 밑의 상태 · 태그 알약을 그린다(가운데 모음).</summary>
+internal static class TagChips
+{
+    public static void Draw(Graphics g, LibraryPalette p, string status, List<string>? tags, Rectangle area, Font small, int dpi)
+    {
+        int S(int v) => (int)Math.Round(v * dpi / 96.0);
+        var chips = new List<(string Text, Color Back, Color Fore)>();
+        if (status.Length > 0)
+        {
+            Color sc = status switch { "완결" => Color.FromArgb(0x4C, 0x9A, 0x6A), "연재 중단" => Color.FromArgb(0xC0, 0x6A, 0x5A), _ => p.Accent };
+            chips.Add((status, Themes.Blend(p.Main, sc, p.Dark ? 0.30f : 0.16f), sc));
+        }
+        if (tags != null) foreach (var tg in tags) chips.Add(("#" + tg, Themes.Blend(p.Main, p.Fore, 0.07f), p.Dim));
+        var widths = chips.Select(c => TextRenderer.MeasureText(c.Text, small, Size.Empty, TextFormatFlags.NoPadding).Width + S(16)).ToList();
+        int gap = S(5), fit = 0, total = 0;
+        for (; fit < chips.Count; fit++) { int add = widths[fit] + (fit > 0 ? gap : 0); if (total + add > area.Width) break; total += add; }
+        int x = area.X + (area.Width - total) / 2;
+        for (int i = 0; i < fit; i++)
+        {
+            var rc = new Rectangle(x, area.Y, widths[i], area.Height);
+            using (var path = LibraryPalette.Rounded(rc, rc.Height / 2)) using (var b = new SolidBrush(chips[i].Back)) g.FillPath(b, path);
+            TextRenderer.DrawText(g, chips[i].Text, small, rc, chips[i].Fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            x += widths[i] + gap;
+        }
     }
 }
 

@@ -60,9 +60,10 @@ internal sealed class GlyphIconButton : Control
     private readonly string glyph;
     private readonly ToolTip tip = new();
 
-    public GlyphIconButton(string glyph, string tooltip)
+    private readonly float glyphSize;
+    public GlyphIconButton(string glyph, string tooltip, float glyphSize = 14f)
     {
-        this.glyph = glyph;
+        this.glyph = glyph; this.glyphSize = glyphSize;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         TabStop = false;
         BackColor = Color.Transparent;
@@ -79,6 +80,7 @@ internal sealed class GlyphIconButton : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        if (BackColor.A == 255) g.Clear(BackColor); // 바탕색을 정해 준 경우(스케줄러 · 도서관 오른쪽 위)
         var p = palette;
         if (p == null) return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -89,7 +91,7 @@ internal sealed class GlyphIconButton : Control
             using var b = new SolidBrush(p.CardHover);
             g.FillPath(b, path);
         }
-        using var font = new Font(MainForm.IconFontName(), 14f);
+        using var font = new Font(MainForm.IconFontName(), glyphSize);
         TextRenderer.DrawText(g, glyph, font, r, hover ? p.Fore : p.Dim,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }

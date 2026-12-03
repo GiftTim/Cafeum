@@ -63,6 +63,18 @@ public sealed class AppSettings
     public bool TxtAutoBreak { get; set; }
     /// <summary>편집 용지의 새 문서 기본값(null = 용지 없이 창 폭에 맞춤).</summary>
     public PaperSetup? Paper { get; set; }
+    // ── 배경음악(BGM): 서재 · 스케줄러 · 도서관 오른쪽 위의 음표 버튼 ──
+    /// <summary>재생목록(곡 파일의 경로들).</summary>
+    public List<string> BgmPlaylist { get; set; } = new();
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public BgmMode BgmMode { get; set; } = BgmMode.Sequential;
+    /// <summary>소리(0~100).</summary>
+    public int BgmVolume { get; set; } = 60;
+    /// <summary>카페움을 켜면 재생목록을 자동으로 튼다.</summary>
+    public bool BgmAutoStart { get; set; } = true;
+    /// <summary>마지막으로 듣던 곡의 자리(다음에 켤 때 이어서 시작).</summary>
+    public int BgmLastIndex { get; set; }
+
     /// <summary>탭 밑 서식창(편집 용지 · 글꼴 · 크기 · 줄 간격 · 정렬 …)을 글(txt · epub)에서 보일지.</summary>
     public bool ShowFormatBar { get; set; } = true;
     /// <summary>SAPI 낭독 속도(-10 ~ 10).</summary>
