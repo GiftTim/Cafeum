@@ -67,7 +67,8 @@ internal sealed class TallScroller : Panel
         box.TextChanged += OnChanged;
         box.KeyUp += OnCaretMoved;
         box.MouseUp += OnMouseCaret;
-        head.SizeChanged += OnChanged;
+        prevHeaderH = head.Height;
+        head.SizeChanged += OnHeaderResized;
         pos = 0;
         Relayout();
     }
@@ -80,12 +81,27 @@ internal sealed class TallScroller : Panel
         editor.MouseUp -= OnMouseCaret;
         editor.TallHost = null;
         editor.BackColorChanged -= SyncBack;
-        if (header != null) header.SizeChanged -= OnChanged;
+        if (header != null) header.SizeChanged -= OnHeaderResized;
         if (header != null) Controls.Remove(header);
         Controls.Remove(editor);
         vbar.Visible = false;
         editor = null;
         header = null;
+    }
+
+    private int prevHeaderH;
+
+    /// <summary>상세 정보를 펼치거나 접어 머리 높이가 바뀌었다. 커서 쪽으로 끌어가지 않고(커서가 글 맨 끝에 있으면 갑자기 맨 밑으로 내려갔다),
+    /// 글 본문을 보고 있던 자리는 머리가 늘어난 만큼 따라 내려가서 보던 글이 그 자리에 그대로 있게 한다.</summary>
+    private void OnHeaderResized(object? s, EventArgs e)
+    {
+        if (header == null || !IsHandleCreated) return;
+        int d = header.Height - prevHeaderH;
+        if (pos >= prevHeaderH) pos = Math.Max(0, pos + d); // 본문을 보는 중이면 보던 글이 같은 자리에
+        prevHeaderH = header.Height;
+        if (busy || pending) return;
+        pending = true;
+        BeginInvoke(() => { pending = false; Relayout(); });
     }
 
     private void OnChanged(object? s, EventArgs e)
