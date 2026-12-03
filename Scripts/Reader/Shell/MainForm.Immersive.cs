@@ -55,6 +55,30 @@ public partial class MainForm
         restore = () => toolbarMore.DropDownItems.AddRange(items);
         return items;
     }
+    /// <summary>에피소드(쓰는 글)용 메뉴 항목들: 뷰어에서만 뜻이 있는 항목(네비게이션 바 · 이미지 표시 · 읽기 방식 · 순서 / 나누기 · 보기 방식 · 보기 모드 · 만화 넘김 간격 · 마지막 · 첫 페이지 · 자동 재생(낭독) · 파일 열기)은 감춘다.
+    /// 감춘 것은 메뉴가 닫힌 뒤 restore로 원래대로 돌린다(뷰어로 쓸 때의 메뉴는 그대로).</summary>
+    internal ToolStripItem[]? TakeWriterMenuItems(out Action restore)
+    {
+        var items = TakeMainMenuItems(out var giveBack);
+        restore = giveBack;
+        if (items == null) return null;
+        var hidden = new List<(ToolStripItem Item, bool Visible)>();
+        void Hide(ToolStripItem? i) { if (i == null) return; hidden.Add((i, i.Available)); i.Available = false; }
+        foreach (var top in items.OfType<ToolStripMenuItem>())
+        {
+            if (top.Text == "자동 재생") Hide(top);
+            else if (top.Text == "파일") { foreach (var d in top.DropDownItems.OfType<ToolStripItem>().Where(d => d.Text != null && (d.Text.StartsWith("열기") || d.Text.StartsWith("볼트 열기") || d.Text.StartsWith("최근 파일"))).ToList()) Hide(d); }
+            else if (top.Text == "보기")
+            {
+                foreach (var d in top.DropDownItems.OfType<ToolStripItem>().Where(d => d.Text == "PDF 야간 모드").ToList()) Hide(d);
+                foreach (var v in new ToolStripItem?[] { navMenuItem, showImagesMenuItem, readingModeMenu, orderMenu, layoutMenu, viewModeMenu, slideshowMenu, endOfBookMenu }) Hide(v);
+                if (!top.DropDownItems.OfType<ToolStripMenuItem>().Any(d => d.Available)) Hide(top); // 보기에 남는 게 없으면 보기 칸째로
+            }
+        }
+        restore = () => { foreach (var (item, vis) in hidden) item.Available = vis; giveBack(); };
+        return items;
+    }
+
     internal void ToggleImmersionFromHost() => ToggleImmersion();
 
     /// <summary>몰입 모드를 쓸 수 있는가: 참고 자료는 PIP 창에서만(서재 칸 안의 참고 자료는 막는다). 그 밖의 문서는 그대로.</summary>

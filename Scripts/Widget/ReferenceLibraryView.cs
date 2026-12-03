@@ -45,6 +45,8 @@ internal sealed class ReferenceLibraryView : Control
 
     // 꾹 누르기 · 끌기
     private readonly System.Windows.Forms.Timer holdTimer = new() { Interval = 450 };
+    private readonly System.Windows.Forms.Timer edgeTimer = new() { Interval = 50 }; // 끌어 옮기거나 꾹 눌러 쓸어 고르는 동안, 마우스가 표 위 · 아래 가장자리에 있으면 저절로 스크롤
+    private bool dragActive;
     private int downRow = -1;
     private Point downPt;
     private bool held;               // 꾹 눌러 체크가 바뀐 직후(그 뒤의 마우스 놓기는 클릭으로 치지 않는다)
@@ -69,6 +71,8 @@ internal sealed class ReferenceLibraryView : Control
         TabStop = true;
         AllowDrop = true;
         holdTimer.Tick += (_, _) => HoldFired();
+        edgeTimer.Tick += (_, _) => EdgeScroll();
+        Disposed += (_, _) => edgeTimer.Dispose();
         Disposed += (_, _) => { menu?.Dispose(); holdTimer.Dispose(); };
     }
 
@@ -409,7 +413,9 @@ internal sealed class ReferenceLibraryView : Control
                 {
                     var data = new DataObject();
                     data.SetData(DragFormat, DraggedPaths(rows[from]).ToArray());
-                    DoDragDrop(data, DragDropEffects.Move); // 목록 줄이나 작품 동그라미 위에서 놓는다
+                    dragActive = true; edgeTimer.Start();
+                    try { DoDragDrop(data, DragDropEffects.Move); } // 목록 줄이나 작품 동그라미 위에서 놓는다
+                    finally { dragActive = false; }
                     dropRow = -1; Invalidate();
                 }
                 return;
@@ -450,18 +456,36 @@ internal sealed class ReferenceLibraryView : Control
         var rows = Rows();
         if (downRow < 0 || downRow >= rows.Count || MouseButtons != MouseButtons.Left) { downRow = -1; return; }
         ToggleCheck(rows[downRow]);
+        edgeTimer.Start();
         sweeping = true; sweepValue = checkedPaths.Contains(rows[downRow].Path); sweepLast = downRow; // 누른 채로 위아래로 끌면 이어서
         held = true;
         downRow = -1;
     }
 
     /// <summary>꾹 눌러 체크한 뒤 누른 채로 끄는 동안: 처음 줄에서 지금 줄까지(중간에 건너뛴 줄 포함) 같은 값(체크 또는 해제)으로 맞춘다. 위 · 아래 끝에 닿으면 표도 같이 스크롤한다.</summary>
+    /// <summary>끌어 옮기는 중(또는 쓸어 고르는 중)에 마우스가 표 위쪽 · 아래쪽 가장자리에 가 있으면 그쪽으로 저절로 스크롤한다(가장자리에 가까울수록 빠르게).</summary>
+    private void EdgeScroll()
+    {
+        if (!dragActive && !sweeping) { edgeTimer.Stop(); return; }
+        var pt = PointToClient(MousePosition);
+        if (pt.X < 0 || pt.X > Width) return;
+        if (sweeping) { Sweep(pt); return; } // 쓸어 고르기는 스크롤하면서 고른 줄도 이어 넓힌다
+        int zone = S(56), top = HeaderH + zone, bottom = Height - zone;
+        int dy = 0;
+        if (pt.Y > bottom) dy = Math.Max(S(5), (int)((long)Math.Min(zone, pt.Y - bottom) * RowH / zone));
+        else if (pt.Y < top && pt.Y > -S(300)) dy = -Math.Max(S(5), (int)((long)Math.Min(zone, top - pt.Y) * RowH / zone));
+        if (dy == 0) return;
+        int before = offset;
+        offset += dy; ClampOffset();
+        if (offset != before) Invalidate();
+    }
+
     private void Sweep(Point pt)
     {
         var rows = Rows();
         if (rows.Count == 0) return;
-        if (pt.Y > Height - S(10)) { offset += RowH / 2; ClampOffset(); }
-        else if (pt.Y < HeaderH + S(10)) { offset -= RowH / 2; ClampOffset(); }
+        if (pt.Y > Height - S(40)) { offset += RowH / 2; ClampOffset(); }
+        else if (pt.Y < HeaderH + S(40)) { offset -= RowH / 2; ClampOffset(); }
         int r = Math.Clamp((pt.Y - HeaderH + offset) / RowH, 0, rows.Count - 1);
         if (r == sweepLast) { Invalidate(); return; }
         int from = Math.Min(sweepLast, r), to = Math.Max(sweepLast, r);

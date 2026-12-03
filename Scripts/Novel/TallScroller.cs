@@ -14,7 +14,12 @@ internal sealed class TallScroller : Panel
     private readonly VScrollBar vbar = new() { Dock = DockStyle.Right, Visible = false };
     private bool busy, pending;
     private int pos; // 지금 스크롤된 거리(px)
-    private const int EM_GETFIRSTVISIBLELINE = 0x00CE, EM_LINESCROLL = 0x00B6;
+    private const int EM_GETFIRSTVISIBLELINE = 0x00CE, EM_LINESCROLL = 0x00B6, EM_GETLINECOUNT = 0x00BA;
+    // 글을 칠 때마다 전체 높이를 다시 재면(글 끝 위치 · 끝 줄 번호를 묻느라 글 전체를 배치) 글이 길수록 느려진다.
+    // 줄 수 · 폭 · 머리 높이 · 글꼴 배율이 그대로면 높이도 그대로이니 다시 재지 않는다.
+    private int lastLines = -1, lastW = -1, lastHeaderH = -1, lastHeight = -1;
+    private float lastZoom;
+    private bool lastTypewriter;
 
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
 
@@ -87,7 +92,7 @@ internal sealed class TallScroller : Panel
     {
         if (busy || pending || !IsHandleCreated) return;
         pending = true;
-        BeginInvoke(() => { pending = false; Relayout(); EnsureCaretVisible(); });
+        BeginInvoke(() => { pending = false; Relayout(typing: true); EnsureCaretVisible(); });
     }
 
     private void SyncBack(object? s, EventArgs e) { if (editor != null) BackColor = editor.BackColor; }
@@ -97,9 +102,14 @@ internal sealed class TallScroller : Panel
     protected override void OnResize(EventArgs eventargs) { base.OnResize(eventargs); Relayout(); }
 
     /// <summary>머리 + 글 상자의 전체 높이를 다시 재고(쓸 수 있는 폭에 맞춰), 스크롤바와 두 자식의 자리를 맞춘다.</summary>
-    public void Relayout()
+    public void Relayout(bool typing = false)
     {
         if (busy || header == null || editor == null || !editor.IsHandleCreated || Width <= 0) return;
+        if (typing)
+        {
+            int lines0 = (int)SendMessage(editor.Handle, EM_GETLINECOUNT, IntPtr.Zero, IntPtr.Zero);
+            if (lines0 == lastLines && Width == lastW && header.Height == lastHeaderH && Height == lastHeight && editor.ZoomFactor == lastZoom && editor.TypewriterMode == lastTypewriter) return; // 칠 글자가 줄 수를 안 바꿨다
+        }
         busy = true;
         try
         {
@@ -127,6 +137,8 @@ internal sealed class TallScroller : Panel
                 if (want == needBar) break;
                 needBar = want;
             }
+            lastLines = (int)SendMessage(editor.Handle, EM_GETLINECOUNT, IntPtr.Zero, IntPtr.Zero);
+            lastW = Width; lastHeaderH = header.Height; lastHeight = Height; lastZoom = editor.ZoomFactor; lastTypewriter = editor.TypewriterMode;
             vbar.Visible = needBar;
             if (needBar)
             {

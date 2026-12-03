@@ -68,7 +68,7 @@ public partial class MainForm
         mainEditor.ToggleStyle(style);
         MarkFormatDirty();
         mainEditor.Focus();
-        SyncCharButtons();
+        SyncCharButtonsNow(); // 버튼을 눌렀을 때는 바로 맞춘다
     }
 
     private void PickLookColor()
@@ -92,15 +92,34 @@ public partial class MainForm
     }
 
     /// <summary>서식 버튼이 지금 커서(또는 고른 글자)의 서식대로 눌려 보이게 한다.</summary>
+    // 글자를 칠 때마다(커서가 움직일 때마다) 서식 버튼 상태를 읽으면 글 상자에서 글꼴을 네 번 읽어 와서 느려진다.
+    // 잠깐(80ms) 쉴 때 한 번만, 글꼴도 한 번만 읽어서 네 버튼을 모두 맞춘다. 한글 조합 중에는 글꼴을 읽지 않는다(조합이 끊긴다).
+    private readonly System.Windows.Forms.Timer charSyncTimer = new() { Interval = 80 };
+    private bool charSyncWired;
+
     private void SyncCharButtons()
     {
+        if (!charSyncWired)
+        {
+            charSyncWired = true;
+            charSyncTimer.Tick += (_, _) => { charSyncTimer.Stop(); SyncCharButtonsNow(); };
+            Disposed += (_, _) => charSyncTimer.Dispose();
+        }
+        charSyncTimer.Stop(); charSyncTimer.Start();
+    }
+
+    private void SyncCharButtonsNow()
+    {
         if (lookBold == null || lookItalic == null || lookUnderline == null || lookStrike == null || lookColor == null) return;
+        if (mainEditor.IsComposing) { charSyncTimer.Start(); return; } // 조합이 끝난 뒤에 다시
         bool can = CanFormatChars;
         lookBold.Enabled = lookItalic.Enabled = lookUnderline.Enabled = lookStrike.Enabled = lookColor.Enabled = can;
-        lookBold.Checked = can && mainEditor.HasStyle(FontStyle.Bold);
-        lookItalic.Checked = can && mainEditor.HasStyle(FontStyle.Italic);
-        lookUnderline.Checked = can && mainEditor.HasStyle(FontStyle.Underline);
-        lookStrike.Checked = can && mainEditor.HasStyle(FontStyle.Strikeout);
+        var f = can ? mainEditor.SelectionFont : null; // 글꼴은 한 번만 읽는다
+        bool Has(FontStyle s) => f != null && (f.Style & s) == s;
+        lookBold.Checked = Has(FontStyle.Bold);
+        lookItalic.Checked = Has(FontStyle.Italic);
+        lookUnderline.Checked = Has(FontStyle.Underline);
+        lookStrike.Checked = Has(FontStyle.Strikeout);
     }
 
     // ───────── 서식 보관: 글(.txt)은 순수한 글로 두고, 서식은 옆 숨김 폴더의 .rtf에 따로 둔다 ─────────

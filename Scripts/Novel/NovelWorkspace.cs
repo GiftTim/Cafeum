@@ -609,6 +609,9 @@ internal sealed class NovelWorkspace : Panel
         Tree.Reload(); Tree.ReloadWiki(); Tree.ReloadRefs();
     }
 
+    /// <summary>지금 고른 칸이 참고 자료(읽는 글)를 보고 있는가 — 뷰어에서는 F5가 낭독 시작/정지라서 새로고침으로 가로채지 않는다.</summary>
+    public bool FocusedIsReference => focused.DocPath is string p && !DocPane.IsGroupPath(p) && NovelStore.IsReferencePath(p);
+
     /// <summary>칸 머리의 전체 화면 아이콘이 부른다.</summary>
     public void RaiseFullScreen() => FullScreenRequested?.Invoke();
 
@@ -1707,7 +1710,13 @@ internal sealed class DocPane : PaneFrame
         restore = null;
         FocusRequested?.Invoke(this);
         static ToolStripItem[] Drain(ContextMenuStrip m) { var a = m.Items.Cast<ToolStripItem>().ToArray(); m.Items.Clear(); m.Dispose(); return a; }
-        if (doc != null) { var items = doc.TakeMainMenuItems(out var back); restore = back; return items; } // 회차: 문서 메뉴(파일 · 편집 · 보기 · 서식 …)
+        if (doc != null)
+        {
+            // 에피소드(쓰는 글)는 뷰어에서만 뜻이 있는 항목을 뺀 메뉴, 참고 자료(읽는 글)는 뷰어 메뉴 그대로
+            bool writing = DocPath != null && !NovelStore.IsReferencePath(DocPath);
+            var items = writing ? doc.TakeWriterMenuItems(out var back) : doc.TakeMainMenuItems(out back);
+            restore = back; return items;
+        }
         if (canvas != null) return Drain(canvas.BuildMenu()); // 캔버스: 내보내기 · 가져오기 · 설정
         if (group != null && group.Kind != "class")
         {
