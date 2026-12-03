@@ -177,8 +177,54 @@ internal sealed class PageLockTextBox : RichTextBox
     /// 골라 놓은 글자가 전부 이미 그 서식이면 해제하고, 아니면 전부 적용한다.</summary>
     public void ToggleStyle(FontStyle style)
     {
-        bool on = !HasStyle(style);
+        bool on = !SelectionHasStyle(style);
         ApplyStyle(style, on);
+    }
+
+    /// <summary>고른 글자가 줄 바꿈(엔터)을 빼고 전부 그 서식인가. 엔터 글자는 서식이 따로 놀아서(진하게를 칠해도 엔터는 그대로인 일이 있다)
+    /// 엔터가 낀 선택은 한 번에 읽으면 "섞여 있다"로 나와 해제가 안 되므로, 엔터를 사이에 두고 줄마다 따로 읽는다.
+    /// (글자를 하나씩 골라 읽으므로 선택이 잠깐 바뀐다 — 끝나면 원래대로 돌려놓는다.)</summary>
+    private bool SelectionHasStyle(FontStyle style)
+    {
+        if (SelectionLength == 0) return HasStyle(style);
+        string sel = SelectedText;
+        static bool Break(char c) => c is '\n' or '\r' or '\v' or '\f';
+        if (!sel.Any(Break))
+        {
+            var whole = SelectionFont;
+            if (whole != null) return (whole.Style & style) == style;
+        }
+        int start = SelectionStart, len = SelectionLength;
+        bool all = true, any = false;
+        SuspendLayout();
+        try
+        {
+            int i = 0;
+            while (i < sel.Length && all)
+            {
+                if (Break(sel[i])) { i++; continue; }
+                int j = i;
+                while (j < sel.Length && !Break(sel[j])) j++;
+                Select(start + i, j - i);
+                var seg = SelectionFont;
+                if (seg != null) { any = true; if ((seg.Style & style) != style) all = false; }
+                else
+                {
+                    // 한 줄 안에서도 서식이 섞였다: 글자 하나씩
+                    for (int k = i; k < j && all; k++)
+                    {
+                        Select(start + k, 1);
+                        var one = SelectionFont;
+                        if (one == null) continue;
+                        any = true;
+                        if ((one.Style & style) != style) all = false;
+                    }
+                }
+                i = j;
+            }
+        }
+        finally { ResumeLayout(); Select(start, len); }
+        return any && all;
     }
 
     /// <summary>지금 선택(또는 커서)의 글자가 그 서식인가(섞여 있으면 false).</summary>
