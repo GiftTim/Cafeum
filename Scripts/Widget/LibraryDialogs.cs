@@ -110,7 +110,7 @@ internal sealed class LibraryPickerDialog : Form
         ClientSize = new Size(D(900), D(568));
 
         field.Location = new Point(D(20), D(18)); field.Size = new Size(D(120), D(32));
-        field.Items.AddRange(new object[] { "전체", "제목", "내용", "글쓴이" }); field.SelectedIndex = 0;
+        field.Items.AddRange(new object[] { "전체", "제목", "내용", "글쓴이" }); field.SelectedIndex = 1; // 처음에는 [제목]으로 찾는다(전체는 파일 내용까지 읽어서 오래 걸린다)
         searchBox.Location = new Point(D(150), D(16)); searchBox.Size = new Size(D(610), D(38)); searchBox.BackColor = p.Main;
         search.Font = new Font(NovelStore.UiFontFamily, 10.5f); search.PlaceholderText = "제목 · 내용 · 글쓴이로 찾기";
         search.BackColor = p.Card; search.ForeColor = p.Fore;
@@ -175,7 +175,8 @@ internal sealed class LibraryPickerDialog : Form
             try { var fi = new FileInfo(path); size = fi.Length; mod = fi.LastWriteTime; } catch { }
             props.TryGetValue(Path.GetFileName(path), out var pr);
             string author = pr is { Author.Length: > 0 } ? pr.Author : LibraryShelf.AuthorOf(path);
-            items.Add(new PickerGrid.Item(path, Path.GetFileNameWithoutExtension(path), RefList.Kind(path), size, holder, mod, lent, author, pr?.Tags, pr?.Status ?? ""));
+            string? own = pr is { Cover.Length: > 0 } ? LibraryProps.CoverPath(vault, pr) : null; // 책 속성에서 넣은 표지 사진
+            items.Add(new PickerGrid.Item(path, Path.GetFileNameWithoutExtension(path), RefList.Kind(path), size, holder, mod, lent, author, pr?.Tags, pr?.Status ?? "", own));
         }
         string root = LibraryShelf.RootOf(vault);
         foreach (var f in LibraryShelf.FilesIn(root)) Add(f, "도서관", false);
@@ -288,7 +289,7 @@ internal static class CoverThumbs
 internal sealed class PickerGrid : Control
 {
     /// <summary>Holder: 지금 자료가 있는 곳("도서관" 또는 빌려 간 작품 이름). Lent: 다른 작품에 대여 중(고를 수 없다).</summary>
-    internal sealed record Item(string Path, string Title, string Kind, long Size, string Holder, DateTime Modified, bool Lent, string Author, List<string>? Tags = null, string Status = "");
+    internal sealed record Item(string Path, string Title, string Kind, long Size, string Holder, DateTime Modified, bool Lent, string Author, List<string>? Tags = null, string Status = "", string? CoverPath = null);
 
     private LibraryPalette? p;
     private List<Item> source = new(), items = new();
@@ -476,7 +477,7 @@ internal sealed class PickerGrid : Control
             var cr = new Rectangle(c.Cover + (c.Author - c.Cover - S(40)) / 2, r.Y + (r.Height - S(48)) / 2, S(40), S(48));
             using (var cp = LibraryPalette.Rounded(cr, S(6)))
             {
-                var th = CoverThumbs.Get(it.Path);
+                var th = CoverThumbs.Get(it.CoverPath ?? it.Path);
                 if (th != null)
                 {
                     var st = g.Save(); g.SetClip(cp, System.Drawing.Drawing2D.CombineMode.Intersect);

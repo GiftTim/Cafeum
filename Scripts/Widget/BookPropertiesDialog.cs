@@ -102,6 +102,13 @@ internal sealed class BookPropertiesDialog : Form
         FormClosed += (_, _) => { cover.Image?.Dispose(); newCover?.Dispose(); };
     }
 
+    /// <summary>태그를 적는 중에 누른 Enter는 [저장]이 아니라 태그 확정으로 쓴다(그냥 두면 창의 기본 버튼이 먼저 받아 저장되며 닫히고 적던 태그가 사라진다).</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Enter && tagStrip.IsEditing) { tagStrip.EnterPressed(); return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
     /// <summary>태그 줄(내 서재의 [새 태그 추가 +]와 같은 칩 · 입력칸)의 높이에 맞춰 그 밑의 상태 칸을 내린다.</summary>
     protected override void OnLayout(LayoutEventArgs levent)
     {
@@ -152,6 +159,7 @@ internal sealed class BookPropertiesDialog : Form
 
     private void Commit()
     {
+        tagStrip.EnterPressedIfTyping(); // 적다 만 태그가 있으면 그것도 넣는다
         NewTitle = name.Text.Trim();
         props.Author = author.Text.Trim();
         props.Tags = tagList.ToList();

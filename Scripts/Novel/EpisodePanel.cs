@@ -2533,19 +2533,28 @@ internal sealed class TagStrip : Control
         editor = new TextBox { BorderStyle = BorderStyle.None, Visible = false, PlaceholderText = "새 태그", Font = Font };
         editor.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                string t = editor.Text.Replace("\r", " ").Replace('\n', ' ').Trim().TrimStart('#').Trim();
-                if (t.Length == 0) { EndEdit(); return; } // 빈 칸에서 Enter = 끝
-                editor.Clear();
-                TagSubmitted?.Invoke(t); // 입력칸은 그대로 남아 다음 태그를 받는다
-            }
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; EnterPressed(); }
             else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; EndEdit(); }
         };
         editor.LostFocus += (_, _) => FinishOnClickAway(); // 다른 컨트롤로 포커스가 가면(창 전환 포함) 끝낸다
         Controls.Add(editor);
     }
+
+    /// <summary>태그를 적는 중인가(창의 기본 버튼 [저장]이 Enter를 가로채지 않게 창이 알아야 한다).</summary>
+    public bool IsEditing => editing;
+
+    /// <summary>입력칸에서 Enter: 적은 태그를 넣고 다음 태그를 받는다. 빈 칸이면 입력을 끝낸다.</summary>
+    public void EnterPressed()
+    {
+        if (!editing) return;
+        string t = string.Concat(editor.Text.Select(c => c is (char)13 or (char)10 ? ' ' : c)).Trim().TrimStart('#').Trim();
+        if (t.Length == 0) { EndEdit(); return; } // 빈 칸에서 Enter = 끝
+        editor.Clear();
+        TagSubmitted?.Invoke(t); // 입력칸은 그대로 남아 다음 태그를 받는다
+    }
+
+    /// <summary>적던 글이 남아 있으면 그것도 태그로 넣고 입력을 끝낸다(창을 저장할 때).</summary>
+    public void EnterPressedIfTyping() => FinishOnClickAway();
 
     /// <summary>입력칸 밖을 누르면 끝낸다. 적던 글이 있으면 그 태그는 살려 두고, 비었으면 그냥 닫는다.</summary>
     private void FinishOnClickAway()
