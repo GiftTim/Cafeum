@@ -92,7 +92,7 @@ public partial class MainForm
                 }
             }
         }
-        catch { }
+        catch (Exception ex) { AppLog.Write("레지스트리에서 한글 프로그램 위치를 찾지 못했어요", ex); }
         return null;
     }
 

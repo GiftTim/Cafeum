@@ -322,10 +322,10 @@ internal static class WikiStore
                     // 패턴 "*.md"는 .md로 끝나는 이름만이 아니라 같은 모양의 긴 확장자도 잡을 수 있어 한 번 더 확인한다
                     if (!string.Equals(Path.GetExtension(f), ext, StringComparison.OrdinalIgnoreCase)) continue;
                     if (Path.GetFileName(f).StartsWith('.')) continue;
-                    try { docs.Add(Load(f)); } catch { }
+                    try { docs.Add(Load(f)); } catch (Exception ex) { AppLog.Write($"위키 문서를 읽지 못해 목록에서 뺐어요: {f}", ex); }
                 }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write($"위키 폴더를 읽지 못했어요: {dir}", ex); }
         return docs.OrderBy(d => d.Importance).ThenBy(d => d.Title, NaturalStringComparer.Instance).ToList();
     }
 
@@ -535,7 +535,7 @@ internal static class WikiStore
     public static List<WikiDoc> TemplateDocs(string novelDir)
     {
         var list = new List<WikiDoc>();
-        foreach (var n in TemplateNames(novelDir)) { try { list.Add(LoadTemplate(novelDir, n)); } catch { } }
+        foreach (var n in TemplateNames(novelDir)) { try { list.Add(LoadTemplate(novelDir, n)); } catch (Exception ex) { AppLog.Write($"위키 템플릿을 읽지 못해 목록에서 뺐어요: {n}", ex); } }
         return list;
     }
 
@@ -683,7 +683,7 @@ internal static class WikiStore
         if (string.Equals(target, d.Path, StringComparison.Ordinal)) return d.Path;
         if (TitleTaken(folder, title, d.Path)) throw new IOException($"같은 이름의 위키 문서가 이미 있어요: {newTitle}"); // 다른 확장자의 같은 제목도 겹치는 것으로 본다(대 · 소문자만 바꾸는 건 허용)
         File.Move(d.Path, target);
-        try { string oldPhoto = PhotoPath(d.Path), newPhoto = PhotoPath(target); if (File.Exists(oldPhoto) && !File.Exists(newPhoto)) File.Move(oldPhoto, newPhoto); } catch (IOException) { } // 문서 사진도 새 이름으로 따라간다
+        try { string oldPhoto = PhotoPath(d.Path), newPhoto = PhotoPath(target); if (File.Exists(oldPhoto) && !File.Exists(newPhoto)) File.Move(oldPhoto, newPhoto); } catch (IOException ex) { AppLog.Write($"위키 문서 사진을 새 이름으로 옮기지 못했어요: {d.Path} → {target}", ex); } // 문서 사진도 새 이름으로 따라간다
         d.Path = target;
         return target;
     }

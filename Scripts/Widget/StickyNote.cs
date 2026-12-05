@@ -595,7 +595,7 @@ internal sealed class StickyNoteWindow : Form
         try
         {
             title.Text = note.Title ?? "";
-            try { if (!string.IsNullOrEmpty(note.Rtf)) body.Rtf = note.Rtf; }
+            try { if (!string.IsNullOrEmpty(note.Rtf)) body.Rtf = note.Rtf; else if (!string.IsNullOrEmpty(note.Text)) body.Text = note.Text; } // 서식 글이 비어 있으면(저장할 때 서식을 못 읽은 경우) 글자로 연다
             catch { body.Clear(); body.Text = note.Text; } // 서식 글을 못 읽어도 함께 저장해 둔 글자는 살린다(비운 채 시작해서 저장하면 메모가 사라지므로)
             ApplyColors();
             body.Select(body.TextLength, 0);
@@ -843,7 +843,14 @@ internal sealed class StickyNoteWindow : Form
         if (textDirty)
         {
             Note.Title = title.Text.Trim().Length == 0 ? null : title.Text;
-            try { Note.Rtf = body.TextLength == 0 ? "" : body.Rtf ?? ""; } catch { }
+            try { Note.Rtf = body.TextLength == 0 ? "" : body.Rtf ?? ""; }
+            catch (Exception ex)
+            {
+                // 서식 글을 못 읽었으면 예전 서식 글을 남기지 않는다: 다시 열 때 서식 글이 먼저 읽혀서 새로 쓴 글자가 사라진 것처럼 보이기 때문.
+                // 비워 두면 다음에 열 때 함께 저장하는 글자(Text)로 열린다(서식만 잃는다).
+                AppLog.Write("메모의 서식 글을 읽지 못해 글자만 저장했어요", ex);
+                Note.Rtf = "";
+            }
             Note.Text = body.Text;
             Note.Modified = DateTime.Now;
             UpdateTitle();

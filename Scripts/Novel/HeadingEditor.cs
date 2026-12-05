@@ -211,7 +211,7 @@ internal sealed class HeadingEditor : RichTextBox
                 off += line.Length + 1;
             }
         }
-        catch { }
+        catch (Exception ex) { LogTomFailOnce("제목 줄의 들여쓰기 · 여백을 맞추지 못했어요", ex); }
         Invalidate();
     }
 
@@ -278,7 +278,17 @@ internal sealed class HeadingEditor : RichTextBox
             para.SpaceBefore = level == 2 ? 14f : level == 3 ? 10f : level == 4 ? 8f : 0f;
             para.SpaceAfter = level > 0 ? 9f : 0f;
         }
-        catch { }
+        catch (Exception ex) { LogTomFailOnce("제목 위아래 여백을 바꾸지 못했어요", ex); }
+    }
+
+    private static bool tomFailLogged;
+
+    /// <summary>문단 서식(TOM) 실패는 글을 고칠 때마다 되풀이될 수 있어서, 실행마다 처음 한 번만 기록한다.</summary>
+    private static void LogTomFailOnce(string message, Exception ex)
+    {
+        if (tomFailLogged) return;
+        tomFailLogged = true;
+        AppLog.Write(message + " (이번 실행에서 같은 종류는 더 기록하지 않아요)", ex);
     }
 
     /// <summary>idx 글자가 놓인 줄의 밑선 높이(이 상자 안 y). 못 읽으면 null.</summary>

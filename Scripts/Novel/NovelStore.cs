@@ -78,14 +78,16 @@ internal static class NovelStore
     /// </summary>
     public static void SaveCover(string novelDir, string sourcePath)
     {
-        using var ms = new MemoryStream(File.ReadAllBytes(sourcePath));
-        using var src = Image.FromStream(ms);
+        using var src = ImageLoader.Decode(File.ReadAllBytes(sourcePath), sourcePath); // webp도 읽는다
         using var bmp = new Bitmap(CoverWidth, CoverHeight);
         using (var g = Graphics.FromImage(bmp))
         {
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-            g.DrawImage(src, new Rectangle(0, 0, CoverWidth, CoverHeight));
+            // 비율은 그대로 두고 400×600 칸을 꽉 채운 뒤 넘치는 곳은 가운데 기준으로 자른다(늘어나 찌그러지지 않는다)
+            float k = Math.Max((float)CoverWidth / src.Width, (float)CoverHeight / src.Height);
+            float w = src.Width * k, h = src.Height * k;
+            g.DrawImage(src, (CoverWidth - w) / 2, (CoverHeight - h) / 2, w, h);
         }
         string p = CoverFile(novelDir);
         if (File.Exists(p)) File.SetAttributes(p, FileAttributes.Normal);
@@ -635,7 +637,7 @@ internal static class NovelStore
                         .OrderBy(f => f.FullName, NaturalStringComparer.Instance).Select(f => f.FullName);
                     result.AddRange(found);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write($"참고 자료 폴더를 읽지 못해 목록에서 뺐어요: {p}", ex); }
             }
             else result.Add(p);
         }

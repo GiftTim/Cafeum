@@ -145,7 +145,18 @@ public partial class MainForm
         if (index < 0 || index >= epubBook.Chapters.Count) return;
 
         if (ttsActive && !ttsInternalNav) StopTts(); // 낭독 중에 직접 챕터를 옮기면(화살표·목차·글자 크기 변경 등) 낭독은 멈춘다
-        if (epubEditable) await FlushEpubChapterEdits();
+        if (epubEditable)
+        {
+            try { await FlushEpubChapterEdits(); }
+            catch (Exception ex)
+            {
+                // 고친 내용을 파일에 남기지 못했으면 챕터를 옮기지 않는다(옮기면 화면의 편집 내용이 사라진다)
+                AppLog.Write("EPUB 챕터 편집 내용을 저장하지 못했어요", ex);
+                MessageBox.Show(this, $"이 챕터에서 고친 내용을 저장하지 못해서 챕터를 옮기지 않았어요.\n\n{ex.Message}",
+                    AppShared.AppDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
 
         epubChapterIndex = index;
         epubDocReady = false;
@@ -160,14 +171,22 @@ public partial class MainForm
     {
         if (epubBook == null || epubView?.CoreWebView2 == null) return;
         if (epubChapterIndex < 0 || epubChapterIndex >= epubBook.Chapters.Count) return;
+        string? html;
         try
         {
             string json = await epubView.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
-            string? html = JsonSerializer.Deserialize<string>(json);
-            if (string.IsNullOrEmpty(html)) return;
-            File.WriteAllText(epubBook.Chapters[epubChapterIndex].FilePath, "<!DOCTYPE html>\n" + html, new UTF8Encoding(false));
+            html = JsonSerializer.Deserialize<string>(json);
         }
-        catch { /* 편집 중이 아니었거나 문서가 준비 안 됐으면 그냥 무시 */ }
+        catch (Exception ex)
+        {
+            // 문서가 아직 준비 안 됐으면 읽어 올 편집 내용이 없다
+            AppLog.Write("EPUB 화면에서 편집한 내용을 읽어 오지 못했어요", ex);
+            return;
+        }
+        if (string.IsNullOrEmpty(html)) return;
+        // 파일에 쓰다 실패한 것은 넘기지 않는다: 호출한 쪽(저장)이 "저장에 실패했습니다"를 띄우게 그대로 던진다.
+        // (예전에는 여기서 삼켜서, 고친 챕터가 빠진 epub을 만들고도 "저장했습니다"라고 했다.)
+        File.WriteAllText(epubBook.Chapters[epubChapterIndex].FilePath, "<!DOCTYPE html>\n" + html, new UTF8Encoding(false));
     }
 
     /// <summary>챕터를 새로 불러올 때마다: 이미지 표시 여부 반영 + (페이지 모드면 다단 배치, 스크롤 모드면 바닥 감지) 스크립트를 심는다.</summary>

@@ -106,9 +106,10 @@ public sealed class AnimationPlayer : IDisposable
         catch (OperationCanceledException)
         {
         }
-        catch
+        catch (Exception ex)
         {
-            // 재생 실패는 조용히 멈춘다 — 첫 프레임은 이미 떠 있으니 정지 그림으로 남는다.
+            // 재생 실패는 조용히 멈춘다 — 첫 프레임은 이미 떠 있으니 정지 그림으로 남는다(원인은 기록만).
+            AppLog.Write("움짤 재생이 멈췄어요", ex);
         }
     }
 

@@ -150,7 +150,12 @@ public partial class MainForm
             }
             else if (File.Exists(p)) File.Delete(p);
         }
-        catch { /* 서식 보관에 실패해도 글 저장은 그대로 */ }
+        catch (Exception ex)
+        {
+            // 서식 보관에 실패해도 글 저장은 그대로. 다음에 열면 서식이 빠져 있으니 알려는 준다.
+            AppLog.Write($"서식 파일을 저장하지 못했어요: {p}", ex);
+            if (!IsDisposed) ShowToast("글은 저장했지만 서식(굵게 · 색 등)은 저장하지 못했어요", 4000);
+        }
     }
 
     /// <summary>글을 연 직후: 이 파일의 서식 보관본이 있고 글자가 똑같으면 서식을 입힌다(글이 밖에서 바뀌었으면 서식은 버린다).</summary>

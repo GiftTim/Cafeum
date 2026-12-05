@@ -78,7 +78,7 @@ internal sealed class NovelInfoDialog : Form
         close.MouseLeave += (_, _) => close.BackColor = p.Main;
         head.Controls.Add(close);
 
-        // 왼쪽 표지 자리: 누르면 컴퓨터에서 이미지를 골라 넣는다(400 × 600 px · 20MB 이하만 받는다)
+        // 왼쪽 표지 자리: 누르면 컴퓨터에서 이미지를 골라 넣는다(어떤 크기든 400 × 600으로 맞춰 넣는다 · 20MB 이하)
         preview = novelDir != null ? NovelStore.LoadCover(novelDir) : null;
         hadSavedCover = preview != null;
         var cover = new Panel { BackColor = p.Main, Cursor = Cursors.Hand };
@@ -174,7 +174,7 @@ internal sealed class NovelInfoDialog : Form
     }
 
     private bool Changed => TitleText != origTitle || DescText != origDesc || NewCoverSource != null || RemoveCover;
-    /// <summary>[표지] 칸을 눌렀을 때: 이미지를 고르고, 400 × 600 px, 20MB 이하인 것만 받는다.</summary>
+    /// <summary>[표지] 칸을 눌렀을 때: 이미지를 고르면(20MB 이하) 400 × 600으로 맞춰 넣는다.</summary>
     private void PickCover(Control cover)
     {
         using var dlg = new OpenFileDialog
@@ -191,16 +191,9 @@ internal sealed class NovelInfoDialog : Form
                 MessageBox.Show(this, $"표지 이미지는 20MB 이하만 넣을 수 있어요.\n고른 파일은 {bytes / 1048576.0:0.0}MB예요.", AppShared.AppDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            using var img = Image.FromFile(dlg.FileName);
-            if (!NovelStore.IsCoverSize(img.Width, img.Height))
-            {
-                MessageBox.Show(this,
-                    $"표지는 {NovelStore.CoverWidth} X {NovelStore.CoverHeight} px 크기의 이미지만 넣을 수 있어요.\n고른 이미지는 {img.Width} X {img.Height} px예요.",
-                    AppShared.AppDisplayName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
+            using var img = ImageLoader.Decode(File.ReadAllBytes(dlg.FileName), dlg.FileName); // webp도 읽는다
             preview?.Dispose();
-            preview = new Bitmap(img);
+            preview = LibraryProps.FitCover(img); // 400 × 600이 아니어도 칸에 맞춰 줄여 넣는다(저장할 때도 같은 방식)
             NewCoverSource = dlg.FileName;
             RemoveCover = false;
         }

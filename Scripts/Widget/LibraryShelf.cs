@@ -243,7 +243,7 @@ internal static class LibraryShelf
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write($"이름을 바꾼 자료의 즐겨찾기를 옮기지 못했어요: {oldName} → {newName}", ex); }
 
         LibraryProps.Rename(vault, oldName, newName);
 
@@ -262,7 +262,7 @@ internal static class LibraryShelf
                 if (changed) NovelStore.SaveMeta(novelDir, meta);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Write($"이름을 바꾼 참고 자료의 독서 상태 · 대여 · 즐겨찾기 기록을 옮기지 못했어요: {oldName} → {newName}", ex); }
         return dest;
     }
 

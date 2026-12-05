@@ -1286,7 +1286,7 @@ internal sealed class PlotCanvasView : Control
         using var dlg = new OpenFileDialog { Filter = "JSON Canvas (*.canvas;*.json)|*.canvas;*.json|모든 파일|*.*", Title = "캔버스 가져오기" };
         if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK) return;
         CanvasDoc? d = null;
-        try { d = CanvasStore.Parse(File.ReadAllText(dlg.FileName, Encoding.UTF8)); } catch { }
+        try { d = CanvasStore.Parse(File.ReadAllText(dlg.FileName, Encoding.UTF8)); } catch (Exception ex) { AppLog.Write($"캔버스를 가져오지 못했어요: {dlg.FileName}", ex); }
         if (d == null || d.Nodes.Count == 0) { MessageBox.Show(FindForm(), "가져올 노드가 없거나 JSON Canvas 형식이 아니에요.", "캔버스 가져오기", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
         PushUndo();
         float ox = 0, oy = 0;

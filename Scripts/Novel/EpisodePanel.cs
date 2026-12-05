@@ -1925,7 +1925,8 @@ internal sealed class NovelOverview : Panel
     private int pageOffset;
     private string? syncedNovel;
     private bool inPageLayout;
-    private readonly Label metaLabel, titleLabel, descLabel;
+    private readonly Label metaLabel, titleLabel;
+    private readonly DescBox descLabel; // 소개 상자(길면 휠로 스크롤)
     private readonly TagStrip tagStrip;
     private readonly CoverBox coverBox;
     private readonly PillButton newButton, folderButton, deleteButton, episodesTab, wikiTab, memoTab, refTab;
@@ -1967,7 +1968,7 @@ internal sealed class NovelOverview : Panel
         DoubleBuffered = true;
         metaLabel = new Label { AutoSize = true, Font = new Font(ff, 11.5f), UseMnemonic = false };
         titleLabel = new Label { AutoSize = false, AutoEllipsis = true, Font = new Font(ff, 30f, FontStyle.Bold), UseMnemonic = false };
-        descLabel = new Label { AutoSize = false, AutoEllipsis = true, Font = new Font(ff, 10.5f), UseMnemonic = false, Cursor = Cursors.Hand, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(18, 16, 18, 12) };
+        descLabel = new DescBox { Font = new Font(ff, 10.5f) };
         descLabel.Click += (_, _) => OpenInfo();
         titleLabel.Click += (_, _) => OpenInfo();
         titleLabel.Cursor = Cursors.Hand;

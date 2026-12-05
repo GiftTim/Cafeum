@@ -164,7 +164,16 @@ internal sealed class BookPropertiesDialog : Form
         props.Author = author.Text.Trim();
         props.Tags = tagList.ToList();
         props.Status = status.SelectedIndex <= 0 ? "" : LibraryProps.Statuses[status.SelectedIndex - 1];
-        if (newCover != null) { try { props.Cover = LibraryProps.SaveCover(vault, newCover); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { } }
+        if (newCover != null)
+        {
+            try { props.Cover = LibraryProps.SaveCover(vault, newCover); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
+            {
+                // 표지만 예전 그대로 두고 나머지 속성은 저장한다
+                AppLog.Write("책 표지 사진을 저장하지 못했어요", ex);
+                MessageBox.Show(this, $"표지 사진을 저장하지 못해서 표지는 예전 그대로 둬요. 다른 속성은 저장해요.\n\n{ex.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
         else if (coverCleared) props.Cover = "";
         Result = props;
     }

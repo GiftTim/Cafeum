@@ -26,14 +26,10 @@ internal static class LibraryProps
     public static Dictionary<string, Props> LoadAll(string vault)
     {
         var map = new Dictionary<string, Props>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            string f = FileOf(vault);
-            if (!File.Exists(f)) return map;
-            var loaded = JsonSerializer.Deserialize<Dictionary<string, Props>>(File.ReadAllText(f), AppSettings.JsonOptions);
-            if (loaded != null) foreach (var kv in loaded) map[kv.Key] = kv.Value ?? new Props();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        // JsonFile: 깨진 파일은 .corrupt로 옮기고 .bak에서 되살리며, 못 읽은 파일은 다음 저장 때 덮어쓰지 않는다
+        // (예전에는 읽기에 실패하면 빈 목록으로 시작해서, 다음 저장 때 다른 책들의 속성이 모두 지워졌다).
+        var loaded = JsonFile.Load<Dictionary<string, Props>>(FileOf(vault), AppSettings.JsonOptions);
+        if (loaded != null) foreach (var kv in loaded) map[kv.Key] = kv.Value ?? new Props();
         return map;
     }
 
@@ -44,7 +40,7 @@ internal static class LibraryProps
         if (!all.Remove(oldName, out var pr)) return;
         all[newName] = pr;
         Directory.CreateDirectory(LibraryShelf.RootOf(vault));
-        SafeFile.WriteAllText(FileOf(vault), JsonSerializer.Serialize(all, AppSettings.JsonOptions), new System.Text.UTF8Encoding(false));
+        JsonFile.Save(FileOf(vault), all, AppSettings.JsonOptions);
     }
 
     public static Props Get(string vault, string fileName) => LoadAll(vault).TryGetValue(fileName, out var p) ? p : new Props();
@@ -56,7 +52,7 @@ internal static class LibraryProps
         string oldCover = all.TryGetValue(fileName, out var old) ? old.Cover : "";
         if (p.IsEmpty) all.Remove(fileName); else all[fileName] = p;
         Directory.CreateDirectory(LibraryShelf.RootOf(vault));
-        SafeFile.WriteAllText(FileOf(vault), JsonSerializer.Serialize(all, AppSettings.JsonOptions), new System.Text.UTF8Encoding(false));
+        if (!JsonFile.Save(FileOf(vault), all, AppSettings.JsonOptions)) return; // 저장하지 못했으면 예전 표지도 지우지 않는다
         if (oldCover.Length > 0 && oldCover != p.Cover && !all.Values.Any(v => v.Cover == oldCover))
         {
             try { File.Delete(Path.Combine(CoverDir(vault), oldCover)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

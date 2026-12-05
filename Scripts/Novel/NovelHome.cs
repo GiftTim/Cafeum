@@ -546,12 +546,35 @@ internal sealed class NovelCard : Control
         TextRenderer.DrawText(g, Title, tf, new Rectangle(x, y, w, tf.Height), p.Fore, one);
         y += tf.Height + S(6);
 
-        // 소개(최대 두 줄)
+        // 소개(최대 두 줄): 소개에서 친 Enter(줄 바꿈)는 그대로 보인다. 긴 줄은 알아서 줄을 바꿔 두 줄까지 쓴다.
+        // (한 번에 그리면 끝 줄임표 옵션 때문에 두 번째 줄 바꿈부터 한 줄로 이어 붙어 버려서, 줄마다 따로 그린다.)
         bool noDesc = string.IsNullOrWhiteSpace(Description);
-        string desc = noDesc ? "소개가 아직 없어요." : Description!.Replace("\r", "").Replace('\n', ' ');
+        string desc = noDesc ? "소개가 아직 없어요." : Description!.Replace("\r", "");
         int dh = df.Height * 2 + 2;
-        TextRenderer.DrawText(g, desc, df, new Rectangle(x, y, w, dh), noDesc ? Themes.Blend(p.Main, p.Dim, 0.7f) : p.Dim,
-            TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+        var descColor = noDesc ? Themes.Blend(p.Main, p.Dim, 0.7f) : p.Dim;
+        {
+            var logical = desc.Split('\n');
+            int lineH = df.Height, left = 2, dy = y;
+            const TextFormatFlags wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
+            for (int li = 0; li < logical.Length && left > 0; li++)
+            {
+                string line = logical[li];
+                int n = line.Length == 0 ? 1 : Math.Max(1, (int)Math.Round(TextRenderer.MeasureText(g, line, df, new Size(w, int.MaxValue / 4), wrap).Height / (double)lineH));
+                bool more = li < logical.Length - 1;
+                if (n <= left && !(n == left && more && logical.Skip(li + 1).Any(s => s.Length > 0)))
+                {
+                    TextRenderer.DrawText(g, line, df, new Rectangle(x, dy, w, n * lineH + 2), descColor, wrap);
+                    dy += n * lineH; left -= n;
+                }
+                else
+                {
+                    // 남은 자리를 다 쓰는 줄: 뒤에 더 있으면 끝에 줄임표
+                    string tail = more && logical.Skip(li + 1).Any(s => s.Length > 0) ? line + " …" : line;
+                    TextRenderer.DrawText(g, tail, df, new Rectangle(x, dy, w, left * lineH + 2), descColor, wrap | TextFormatFlags.EndEllipsis);
+                    left = 0;
+                }
+            }
+        }
         y += dh + S(10);
 
         // 한 줄 정보: [문서 아이콘] 로컬 · 글자 수 · 고친 때
