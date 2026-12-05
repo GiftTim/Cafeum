@@ -1220,6 +1220,7 @@ internal sealed class DocPane : PaneFrame
 {
     private readonly NovelWorkspace owner;
     private MainForm? doc;                       // 지금 보이는 회차 · 참고 자료 문서(참고 자료 탭 묶음이면 그중 고른 탭)
+    private EpisodeEditor? episode;              // 회차 전용 편집기로 연 회차(설정의 NewEpisodeEditor가 켜져 있을 때). doc와 함께 쓰이지 않는다
     private readonly List<(string Path, MainForm? Doc)> refTabs = new(); // 이 칸에 열어 둔 참고 자료들(탭마다 독립된 문서)
     private readonly DocTabStrip tabStrip = new() { Dock = DockStyle.Top, Visible = false };
     // PIP로 내보낸 참고 자료 탭 자리에 남겨 두는 안내(네모는 그대로 두고 가운데에 글만): "PIP 모드에서 진행 중"
@@ -1234,28 +1235,28 @@ internal sealed class DocPane : PaneFrame
 
     public string? DocPath { get; private set; }
     /// <summary>이 칸에 열린 에피소드의 글자 수 세기 위젯을 켜고 끈다(에피소드가 아니면 아무 일도 없다).</summary>
-    public void ToggleCountWidget() => doc?.ToggleCountWidget();
+    public void ToggleCountWidget() { doc?.ToggleCountWidget(); episode?.ToggleCountWidget(); }
     /// <summary>글자 수 세기 설정 창을 연다(에피소드가 아니면 아무 일도 없다).</summary>
-    public void OpenCountSettings() => doc?.OpenGoalSettings();
+    public void OpenCountSettings() { doc?.OpenGoalSettings(); episode?.OpenGoalSettings(); }
     /// <summary>이 칸의 글 상자에 타입라이터 · 빠른 따옴표 설정을 다시 반영한다(에피소드가 아니면 아무 일도 없다).</summary>
-    public void ApplyWriterOptions() => doc?.ApplyWriterOptions();
+    public void ApplyWriterOptions() { doc?.ApplyWriterOptions(); episode?.ApplyWriterOptions(); }
     /// <summary>특수문자 위젯의 크기 설정을 반영한다.</summary>
-    public void ApplySpecialSize() => doc?.ApplySpecialSize();
+    public void ApplySpecialSize() { doc?.ApplySpecialSize(); episode?.ApplySpecialSize(); }
     /// <summary>글자 수 세기 위젯이 지금 떠 있는가.</summary>
-    public bool CountWidgetOn => doc?.GoalWidgetOn ?? false;
+    public bool CountWidgetOn => doc?.GoalWidgetOn ?? episode?.GoalWidgetOn ?? false;
     /// <summary>이 칸에 열린 에피소드의 특수문자 위젯을 켜고 끈다(에피소드가 아니면 아무 일도 없다).</summary>
-    public void ToggleSpecialWidget() => doc?.ToggleSpecialWidget();
-    public bool SpecialWidgetOn => doc?.SpecialWidgetOn ?? false;
+    public void ToggleSpecialWidget() { doc?.ToggleSpecialWidget(); episode?.ToggleSpecialWidget(); }
+    public bool SpecialWidgetOn => doc?.SpecialWidgetOn ?? episode?.SpecialWidgetOn ?? false;
     /// <summary>이 칸에 열린 에피소드의 시계 위젯을 켜고 끄고, 시계 위치를 다시 반영한다.</summary>
-    public void ToggleClockWidget() => doc?.ToggleClockWidget();
-    public bool ClockWidgetOn => doc?.ClockWidgetOn ?? false;
+    public void ToggleClockWidget() { doc?.ToggleClockWidget(); episode?.ToggleClockWidget(); }
+    public bool ClockWidgetOn => doc?.ClockWidgetOn ?? episode?.ClockWidgetOn ?? false;
     /// <summary>이 칸에 열린 에피소드의 맞춤법 검사기 위젯을 켜고 끈다.</summary>
-    public void ToggleSpellWidget() => doc?.ToggleSpellWidget();
-    public bool SpellWidgetOn => doc?.SpellWidgetOn ?? false;
+    public void ToggleSpellWidget() { doc?.ToggleSpellWidget(); episode?.ToggleSpellWidget(); }
+    public bool SpellWidgetOn => doc?.SpellWidgetOn ?? episode?.SpellWidgetOn ?? false;
     /// <summary>이 칸에 열린 에피소드의 이름 생성기 위젯을 켜고 끈다.</summary>
-    public void ToggleNameWidget() => doc?.ToggleNameWidget();
-    public bool NameWidgetOn => doc?.NameWidgetOn ?? false;
-    public void ApplyClockPlace() => doc?.ApplyClockPlace();
+    public void ToggleNameWidget() { doc?.ToggleNameWidget(); episode?.ToggleNameWidget(); }
+    public bool NameWidgetOn => doc?.NameWidgetOn ?? episode?.NameWidgetOn ?? false;
+    public void ApplyClockPlace() { doc?.ApplyClockPlace(); episode?.ApplyClockPlace(); }
     public event Action<DocPane>? FocusRequested;
     public event Action<DocPane>? CloseRequested;
     public event Action? ContentChanged;
@@ -1429,6 +1430,17 @@ internal sealed class DocPane : PaneFrame
             Title = Path.GetFileNameWithoutExtension(path);
             ShowMore = true;
         }
+        else if (UseEpisodeEditor(path))
+        {
+            var e = episode = CreateEpisodeEditor(path);
+            savedDot = null; UpdateDot();
+            Body.Controls.Add(e);
+            e.Show();
+            tabStrip.SendToBack();
+            Glyph = "";
+            Title = Path.GetFileNameWithoutExtension(path);
+            ShowMore = true;
+        }
         else
         {
             var m = doc = CreateDoc(path);
@@ -1463,6 +1475,36 @@ internal sealed class DocPane : PaneFrame
         m.FormClosed += (_, _) => OnDocClosed(m);
         AppShared.RegisterReader(m);
         return m;
+    }
+
+    /// <summary>
+    /// 회차를 회차 전용 편집기(EpisodeEditor)로 열지: 설정에서 켜 두었고, 참고 자료가 아닌 작품 폴더 바로 안의 txt일 때.
+    /// 끄면(기본) 예전처럼 뷰어(MainForm)의 글쓰기 모양으로 연다.
+    /// </summary>
+    private static bool UseEpisodeEditor(string path) =>
+        AppShared.Settings.NewEpisodeEditor && !IsRefFile(path) && string.Equals(Path.GetExtension(path), ".txt", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>회차 전용 편집기 하나를 만든다. 칸 안에 끼워 넣을 모양(TopLevel 없음 · 테두리 없음 · 꽉 채움)으로.</summary>
+    private EpisodeEditor CreateEpisodeEditor(string path)
+    {
+        var e = new EpisodeEditor(path) { TopLevel = false, FormBorderStyle = FormBorderStyle.None, Dock = DockStyle.Fill };
+        e.SavedStateChanged += s => { if (episode == e) { savedDot = s; UpdateDot(); } };
+        e.EpisodeMetaChanged += () => e.BeginInvoke(() => owner.Tree.Reload());
+        e.TitleRenameRequested += (p, t) => e.BeginInvoke(() => owner.Tree.RenameEpisodeTo(p, t));
+        e.FormClosed += (_, _) => { if (episode == e) { episode = null; DocPath = null; Body.Controls.Remove(e); ShowOverview(); ContentChanged?.Invoke(); } };
+        return e;
+    }
+
+    /// <summary>[새 회차 편집기로 쓰기] 켜고 끄기: 설정에 기억하고, 이 칸에 열린 회차를 바뀐 화면으로 다시 연다.</summary>
+    private ToolStripMenuItem EpisodeEditorSwitchItem()
+    {
+        bool on = AppShared.Settings.NewEpisodeEditor;
+        return new ToolStripMenuItem(on ? "예전 글쓰기 화면으로 돌아가기" : "새 회차 편집기로 쓰기 (시험)", null, (_, _) => BeginInvoke(() =>
+        {
+            AppShared.Settings.NewEpisodeEditor = !on;
+            AppShared.Settings.Save();
+            if (DocPath is string p && File.Exists(p)) Open(p);
+        }));
     }
 
     /// <summary>문서 스스로 닫혔을 때(문서 안의 닫기 등): 탭이면 그 탭만, 아니면 칸을 작품 화면으로.</summary>
@@ -1599,6 +1641,14 @@ internal sealed class DocPane : PaneFrame
             Body.Controls.Remove(m);
             m.Dispose();
         }
+        if (episode != null)
+        {
+            var e = episode;
+            episode = null; // 닫는 동안 FormClosed가 칸 전체를 닫지 않게 먼저 비운다
+            e.Close();      // 닫기 전에 고친 글을 저장한다(FormClosing)
+            Body.Controls.Remove(e);
+            e.Dispose();
+        }
         if (wiki != null)
         {
             wiki.Save();
@@ -1703,7 +1753,7 @@ internal sealed class DocPane : PaneFrame
         m.Show(screen);
     }
 
-    protected override bool HasMoreItems => doc != null || canvas != null || wiki?.DocPath != null || (group != null && group.Kind != "class");
+    protected override bool HasMoreItems => doc != null || episode != null || canvas != null || wiki?.DocPath != null || (group != null && group.Kind != "class");
 
     protected override ToolStripItem[]? MoreItems(out Action? restore)
     {
@@ -1715,8 +1765,12 @@ internal sealed class DocPane : PaneFrame
             // 에피소드(쓰는 글)는 뷰어에서만 뜻이 있는 항목을 뺀 메뉴, 참고 자료(읽는 글)는 뷰어 메뉴 그대로
             bool writing = DocPath != null && !NovelStore.IsReferencePath(DocPath);
             var items = writing ? doc.TakeWriterMenuItems(out var back) : doc.TakeMainMenuItems(out back);
-            restore = back; return items;
+            restore = back;
+            if (writing && items != null) items = items.Concat(new ToolStripItem[] { new ToolStripSeparator(), EpisodeEditorSwitchItem() }).ToArray();
+            return items;
         }
+        if (episode != null)
+            return episode.TakeMenuItems().Concat(new ToolStripItem[] { new ToolStripSeparator(), EpisodeEditorSwitchItem() }).ToArray();
         if (canvas != null) return Drain(canvas.BuildMenu()); // 캔버스: 내보내기 · 가져오기 · 설정
         if (group != null && group.Kind != "class")
         {
@@ -1732,7 +1786,13 @@ internal sealed class DocPane : PaneFrame
     private void ShowPaneMenu(Control anchor, Point at)
     {
         FocusRequested?.Invoke(this);
-        if (doc != null) { doc.ShowMainMenu(anchor, at); return; } // 회차: 문서 메뉴(파일 · 편집 · 보기 · 서식 …)
+        if (doc != null)
+        {
+            var cm = doc.ShowMainMenu(anchor, at); // 회차: 문서 메뉴(파일 · 편집 · 보기 · 서식 …)
+            if (cm != null && DocPath != null && !NovelStore.IsReferencePath(DocPath)) { cm.Items.Add(new ToolStripSeparator()); cm.Items.Add(EpisodeEditorSwitchItem()); }
+            return;
+        }
+        if (episode != null) { episode.ShowMenu(anchor, at, EpisodeEditorSwitchItem()); return; } // 회차 전용 편집기의 문서 메뉴
         if (canvas != null) { canvas.ShowMenuAt(anchor, at); return; } // 캔버스: 내보내기 · 가져오기 · 설정
         if (group != null) { ShowGroupMenu(anchor, at); return; } // 대분류 · 분류 쪽: 만들기 · 지우기
         wiki?.ShowMenuAt(anchor, at);

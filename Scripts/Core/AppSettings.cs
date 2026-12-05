@@ -241,6 +241,8 @@ public sealed class AppSettings
     public bool WriterGoalWidget { get; set; } = true;
     /// <summary>목표를 공백 포함 글자 수로 셀지(끄면 공백 제외).</summary>
     public bool WriterGoalWithSpaces { get; set; } = true;
+    /// <summary>작품의 회차를 회차 전용 편집기(EpisodeEditor)로 열지. 끄면(기본) 예전처럼 뷰어의 글쓰기 모양으로 연다. 칸 머리 [⋯] 메뉴에서 바꾼다.</summary>
+    public bool NewEpisodeEditor { get; set; }
 
     /// <summary>볼트(폴더 경로)별 북마크한 파일들.</summary>
     public Dictionary<string, List<string>> Bookmarks { get; set; } = new();
