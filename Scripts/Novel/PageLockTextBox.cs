@@ -7,7 +7,7 @@ using System.Windows.Forms;
 /// 휠은 스크롤 대신 WheelTurned로 알려 준다(MainForm이 페이지를 넘긴다).
 /// 줄바꿈은 상자 안에서 \n 한 글자라, 파일을 읽고 쓸 때만 \r\n과 바꾼다(MainForm).
 /// </summary>
-internal sealed class PageLockTextBox : RichTextBox
+internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 {
     private const int WM_VSCROLL = 0x0115, WM_HSCROLL = 0x0114, WM_MOUSEWHEEL = 0x020A, WM_MOUSEHWHEEL = 0x020E, WM_PASTE = 0x0302;
     private const int EM_SETRECT = 0x00B3;
@@ -29,9 +29,18 @@ internal sealed class PageLockTextBox : RichTextBox
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Cafeum.TallScroller? TallHost { get; set; }
 
+    /// <summary>쪽 글 상자로 쓸 때: 휠을 돌리거나 커서를 보여야 할 때 쪽을 쌓은 편집기(PagedEditor)에게 맡긴다.</summary>
+#pragma warning disable WFO1000
+    internal Action<int>? WheelHook { get; set; }
+    internal Action? CaretHook { get; set; }
+#pragma warning restore WFO1000
+    /// <summary>쪽 글 상자면 true: 글 칸의 위 · 아래 모서리를 이 상자 안에 그리고, 아래 여백만큼 글 칸을 줄인다.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool PageMarks { get; set; }
+
     public new void ScrollToCaret()
     {
-        if (TallHost != null) TallHost.EnsureCaretVisible(); else base.ScrollToCaret();
+        if (CaretHook != null) CaretHook(); else if (TallHost != null) TallHost.EnsureCaretVisible(); else base.ScrollToCaret();
     }
 
     /// <summary>TextBox의 ScrollBars처럼 쓰게 해 주는 껍데기(RichTextBox는 종류가 달라서).</summary>
@@ -99,10 +108,14 @@ internal sealed class PageLockTextBox : RichTextBox
     private string? lastParaKey;
 
     /// <summary>문단 서식을 모든 문단에 적용한다(새로 치는 문단은 앞 문단의 서식을 이어받는다). 글을 새로 넣은 뒤에는 force로 다시 건다.</summary>
+    /// <summary>0보다 크면 줄 높이를 이 값(twip, 1/1440인치)으로 "정확히" 건다. 화면 배율(ZoomFactor)에서 "글자 높이의 n배"는 글꼴 높이가 배율마다 다르게 반올림돼 줄 높이가 배율에 비례하지 않지만, 정확한 값은 비례한다(쪽에 들어가는 줄 수가 배율마다 달라 보이지 않게).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int ExactLineTwips { get; set; }
+
     public void ApplyParaFormat(Cafeum.ParaFormat p, bool force = false)
     {
         if (!IsHandleCreated) return;
-        string key = string.Join("|", Font.SizeInPoints, Font.Name, p.Align, p.Left, p.Right, p.FirstMode, p.FirstPt, p.LineMode, p.LinePercent, p.LinePt, p.Before, p.After);
+        string key = string.Join("|", Font.SizeInPoints, Font.Name, p.Align, p.Left, p.Right, p.FirstMode, p.FirstPt, p.LineMode, p.LinePercent, p.LinePt, p.Before, p.After, ExactLineTwips);
         if (!force && key == lastParaKey) return;
         lastParaKey = key;
         double first = p.FirstMode == 1 ? p.FirstPt : p.FirstMode == 2 ? -p.FirstPt : 0;
@@ -120,7 +133,8 @@ internal sealed class PageLockTextBox : RichTextBox
             rgxTabs = new int[32],
         };
         // RichEdit가 줄마다 글자 높이를 재서 계산하게 한다("정확히"로 고정하면 줄 높이가 글자보다 작을 때 글자 위쪽이 앞 줄에 가려 잘린다).
-        if (p.LineMode == 1) { f.bLineSpacingRule = 3; f.dyLineSpacing = (int)(p.LinePt * 20); }      // 고정 값(pt) = 최소 줄 높이(pt). 글자가 더 크면 그 줄만 늘어난다
+        if (ExactLineTwips > 0) { f.bLineSpacingRule = 4; f.dyLineSpacing = ExactLineTwips; }              // 쪽 글 상자: 줄 높이를 정확한 값(twip)으로. 화면 배율에 정확히 비례한다
+        else if (p.LineMode == 1) { f.bLineSpacingRule = 3; f.dyLineSpacing = (int)(p.LinePt * 20); }   // 고정 값(pt) = 최소 줄 높이(pt). 글자가 더 크면 그 줄만 늘어난다
         else
         {
             // 한글처럼 "글자에 따라 160%" = 줄 높이가 글자 크기의 160%. RichEdit의 "n줄"은 글꼴의 한 줄 높이(글자 크기보다 큼)의 n배이니,
@@ -151,6 +165,15 @@ internal sealed class PageLockTextBox : RichTextBox
     // ───────── 좌우 여백 ─────────
     private int sideMargin;
     private int sideMarginRight = -1; // -1이면 왼쪽과 같게
+    private int topInset;
+
+    /// <summary>글이 시작하기 전 위쪽 빈 자리(px) — 쪽 윤곽의 위 여백.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int TopInset { get => topInset; set { value = Math.Max(0, value); if (topInset == value) return; topInset = value; ApplySideMargins(); } }
+    /// <summary>마지막 쪽 글 칸 아래의 빈 자리(px) — 쪽 윤곽의 아래 여백.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int BottomInset { get => bottomInset; set { value = Math.Max(0, value); if (bottomInset == value) return; bottomInset = value; ApplySideMargins(); } }
+    private int bottomInset;
 
     /// <summary>글이 놓이는 칸의 좌우 안쪽 여백(px). 상자 크기가 바뀌어도 다시 맞춘다.</summary>
     public void SetSideMargins(int m, int right = -1)
@@ -164,11 +187,43 @@ internal sealed class PageLockTextBox : RichTextBox
     {
         if (!IsHandleCreated) return;
         int rm = sideMarginRight < 0 ? sideMargin : sideMarginRight;
-        var r = new RECT { Left = sideMargin, Top = 0, Right = Math.Max(sideMargin + 10, ClientSize.Width - rm), Bottom = ClientSize.Height };
+        if (PageMarks)
+        {
+            // 쪽 글 상자: RichEdit는 화면 배율(ZoomFactor)만큼 글 칸의 안쪽 여백도 같이 줄이므로, 배율로 나눠서 지정해야 정한 여백(px)이 그대로 나온다
+            float z = Math.Max(0.1f, ZoomFactor);
+            int L = (int)Math.Round(sideMargin / z), T = (int)Math.Round(topInset / z), R = (int)Math.Round(rm / z);
+            var pr = new RECT { Left = L, Top = T, Right = Math.Max(L + 10, ClientSize.Width - R), Bottom = ClientSize.Height }; // 아래는 막지 않는다: 화면 배율 때문에 줄이 조금 더 길어져도 잘리지 않고 아래 여백으로 비어져 나온다
+            SendMessage(Handle, EM_SETRECT, IntPtr.Zero, ref pr);
+            return;
+        }
+        var r = new RECT { Left = sideMargin, Top = topInset, Right = Math.Max(sideMargin + 10, ClientSize.Width - rm), Bottom = ClientSize.Height };
         SendMessage(Handle, EM_SETRECT, IntPtr.Zero, ref r);
     }
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ApplySideMargins(); if (typewriter) TypewriterChanged(); }
+
+    // 글 읽기는 상자에 메시지를 보내 통째로 복사해 오니 느리다(쪽이 많으면 키 하나마다 수십 번). 글이 바뀔 때만 다시 읽도록 한 번 읽은 글을 기억해 둔다.
+    private string? textCache;
+    protected override void OnTextChanged(EventArgs e) { textCache = null; base.OnTextChanged(e); }
+    /// <summary>창이 없는 상태에서 글을 바꾸면 "글이 바뀜" 신호가 안 오므로, 글을 넣을 때마다 기억해 둔 글도 비운다.</summary>
+    [System.Diagnostics.CodeAnalysis.AllowNull]
+    public override string Text { get => base.Text; set { textCache = null; base.Text = value; textCache = null; } }
+    internal void InvalidateTextCache() => textCache = null;
+    /// <summary>Text와 같은 값. 글이 바뀌지 않았으면 다시 읽지 않는다.</summary>
+    public string CachedText => textCache ??= Text;
+    public int CachedLength => CachedText.Length;
+    /// <summary>쪽 나눔이 마지막으로 맞춘 때의 글자 수(글이 줄었는지 알아보는 데 쓴다).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int FitLen { get; set; }
+    /// <summary>글꼴 · 배율 · 여백 같은 설정을 아직 안 줬다(화면 근처에 와서 보이게 될 때 한꺼번에 준다).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool Stale { get; set; } = true;
+    /// <summary>이 쪽에 굵게 · 글자색 같은 서식이 있다(서식이 없는 쪽은 글자만 다루는 빠른 길을 쓴다).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool HasFormat { get; set; }
+    /// <summary>창이 없는 쪽의 서식 있는 글(RTF). 보이게 될 때 입힌다.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string? FormatRtf { get; set; }
     protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); ApplySideMargins(); }
 
     // ───────── 글자 서식(선택한 글자 · 커서 이후) ─────────
@@ -234,7 +289,7 @@ internal sealed class PageLockTextBox : RichTextBox
         return f != null && (f.Style & style) == style;
     }
 
-    private void ApplyStyle(FontStyle style, bool on)
+    internal void ApplyStyle(FontStyle style, bool on)
     {
         if (SelectionLength == 0)
         {
@@ -492,6 +547,11 @@ internal sealed class PageLockTextBox : RichTextBox
     {
         if (m.Msg == WM_IME_STARTCOMPOSITION) IsComposing = true;
         else if (m.Msg == WM_IME_ENDCOMPOSITION) IsComposing = false;
+        if (WheelHook != null && m.Msg == WM_MOUSEWHEEL && (ModifierKeys & Keys.Control) == 0)
+        {
+            WheelHook((short)((long)m.WParam >> 16));
+            return;
+        }
         if (TallHost != null && m.Msg == WM_MOUSEWHEEL && (ModifierKeys & Keys.Control) == 0)
         {
             TallHost.WheelScroll((short)((long)m.WParam >> 16));
@@ -519,6 +579,38 @@ internal sealed class PageLockTextBox : RichTextBox
         }
         base.WndProc(ref m);
         if (m.Msg == WM_PAINT && Placeholder != null && TextLength == 0) DrawPlaceholder();
+        if (m.Msg == WM_PAINT && PageMarks && ShowMarkLines) DrawPageLines();
+    }
+
+    // ───────── 쪽 모서리 표시 ─────────
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Color PageLineColor { get; set; } = SystemColors.GrayText;
+    /// <summary>조판 부호(ㄱ자 표시)를 보일지. 끄면 글 칸 크기는 그대로고 표시만 안 그린다.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowMarkLines { get; set; } = true;
+
+    /// <summary>쪽 글 칸의 네 모서리에 "ㄱ" 모양 표시(위 두 곳 · 아래 두 곳)를 겹쳐 그린다. 입력 · 저장과는 무관.</summary>
+    private void DrawPageLines()
+    {
+        bool hid = Focused && HideCaret(Handle);
+        try
+        {
+            using var g = Graphics.FromHwnd(Handle);
+            float u = DeviceDpi / 96f;
+            int rm = sideMarginRight < 0 ? sideMargin : sideMarginRight;
+            int xl = sideMargin - (int)(2 * u), xr = ClientSize.Width - rm + (int)(2 * u); // 글 칸의 왼쪽 · 오른쪽 가장자리(글자에 닿지 않게 살짝 바깥)
+            int arm = (int)(14 * u), tall = (int)(9 * u);
+            using var pen = new Pen(PageLineColor, Math.Max(1f, u));
+            int top = topInset, bottom = ClientSize.Height - bottomInset;
+            // 쪽 맨 위: 왼쪽 ┘, 오른쪽 └ (모서리에서 바깥 · 위로)
+            g.DrawLines(pen, new[] { new Point(xl - arm, top), new Point(xl, top), new Point(xl, top - tall) });
+            g.DrawLines(pen, new[] { new Point(xr + arm, top), new Point(xr, top), new Point(xr, top - tall) });
+            // 쪽 맨 아래: 왼쪽 ┐, 오른쪽 ┌ (모서리에서 바깥 · 아래로)
+            g.DrawLines(pen, new[] { new Point(xl - arm, bottom), new Point(xl, bottom), new Point(xl, bottom + tall) });
+            g.DrawLines(pen, new[] { new Point(xr + arm, bottom), new Point(xr, bottom), new Point(xr, bottom + tall) });
+        }
+        finally { if (hid) ShowCaret(Handle); }
     }
 
     // ───────── 빈 글 안내 ─────────

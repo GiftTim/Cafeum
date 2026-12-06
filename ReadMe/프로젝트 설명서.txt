@@ -23,12 +23,12 @@
  - 이름: 커피뷰어(CoffeeViewer) → Cafeum. 중간에 "Caffeum", "CafeumOffice"라는
    이름을 거쳤고, 코드에 그 옛 이름에서 옮겨 오는 처리가 남아 있습니다(6번 참고).
  - 성격: "읽기 전용 통합 뷰어" → "소설 집필 + 읽기 통합 앱".
-   볼트(폴더) 안에서 작품 · 회차를 쓰고, 위키 · 메모 · 일정 · 위젯 · AI 도구를 함께 씁니다.
+   볼트(폴더) 안에서 작품 · 회차를 쓰고, 위키 · 메모 · 일정 · 위젯을 함께 씁니다.
    예전 뷰어 기능(txt · epub · PDF · 만화 · 낭독)은 "참고 자료" 보기와 PIP 창으로 남아 있습니다.
  - 본체 창: 책마다 따로 뜨던 읽기 창 → 볼트 창(VaultForm) 하나. 그 안에 화면이 갈아 끼워집니다.
  - 소스 정리: 파일이 Scripts\ 아래 기능별 폴더(Core · Novel · Reader · Wiki · Widget …)로 나뉨.
  - 새로 생긴 것: 자동 업데이트(GitHub), 한글 문서(.hwp · .hwpx) 읽기, 마크다운(.md),
-   오류 기록 파일(cafeum.log), 임시 폴더 자동 정리, 배경음악, 로컬 AI(Ollama).
+   오류 기록 파일(cafeum.log), 임시 폴더 자동 정리, 배경음악.
  - 없어진 것: Windows 11 새 우클릭 메뉴용 C++ 부품(ShellExt 폴더)과 msix.
    지금은 옛 방식 우클릭 메뉴("Cafeum으로 보기")만 등록합니다(Cafeum.iss 주석에 적혀 있음).
 
@@ -94,12 +94,6 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
   메모: 파일 하나를 인자로 받았을 때 Program.cs 주석은 "마지막 볼트에서 탭으로 연다",
         ShellMenu.cs · AppShared.HandleExternal 주석은 "PIP 창으로 연다"고 적혀 있습니다.
         이미 켜져 있을 때와 처음 켤 때 동작이 다를 수 있습니다. 실제로 열어 보고 맞춰 주세요.
-
-[AI 도구 (라마)] 에피소드 창의 도구 > AI
-  - 내 PC에 설치한 Ollama(기본 주소 http://127.0.0.1:11434)를 불러
-    이어쓰기 · 문장 다듬기 · 맞춤법 검사 · 회차 요약 · 대화를 함
-  - 결과는 먼저 창에 보여 주고, [적용]을 눌러야 원고에 들어감(Ctrl+Z로 되돌리기 가능)
-  - Ollama가 없으면 이 기능만 안 됨
 
 
 ----------------------------------------------------------------
@@ -194,7 +188,6 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
 [Scripts\Wiki]   위키: Wiki(저장), WikiPage, WikiGroupPage, WikiMindMapView, WikiSimpleView,
                  WikiViewBase, WikiWidgets, WikiAttrPopup, WikiClassDialog, WikiCreateDialog, PhotoCropDialog
 [Scripts\Widget] 위젯 · 메모 · 사전 · 도서관 · 이름 생성기
-[Scripts\AI]     라마(Ollama): LlamaClient, LlamaDialogs, LlamaWriterTools
 [Scripts\Schedule] 스케줄러: ScheduleView
 [Scripts\UI]     공용 아이콘 · 도형 그리기
 [Scripts\Test]   개발용 점검(ShotTest, MenuGuard.Test). Debug 빌드에만 들어감
@@ -328,9 +321,6 @@ Q. 탐색기 우클릭에 "Cafeum으로 보기"가 안 보인다
 Q. 업데이트 확인이 안 된다
    → 인터넷 연결과 GitHub 접속을 확인하세요. 저장소의 최신 릴리스에 설치 파일이 첨부돼 있어야 합니다.
 
-Q. AI(라마) 기능이 "Ollama에 연결할 수 없어요"라고 한다
-   → 내 PC에 Ollama가 설치 · 실행 중인지, 설정의 주소(기본 http://127.0.0.1:11434)가 맞는지 확인하세요.
-
 Q. 사전 검색이 안 된다
    → 사전은 인터넷(위키낱말사전)을 씁니다. 한 번 찾은 단어는 저장돼 있어 오프라인에서도 보입니다.
 
@@ -351,7 +341,7 @@ Q. zip 이 열리지 않고 "손상"이라고 나온다
  - 업데이트 확인 : api.github.com, github.com (GiftTim/Cafeum 릴리스)
  - 사전           : 위키미디어(위키낱말사전) API. 찾는 단어가 전송됨
  - 웹 검색        : 본문에서 우클릭 > 웹 검색(네이버/구글)을 누를 때만 브라우저로 엶
- - 그 밖에는 인터넷을 쓰지 않습니다. AI는 내 PC의 Ollama, 낭독은 윈도우 음성을 씁니다.
+ - 그 밖에는 인터넷을 쓰지 않습니다. 낭독은 윈도우 음성을 씁니다.
  - epub 안의 외부 주소 접속은 EpubWebGuard 가 막습니다.
 
 
@@ -397,7 +387,6 @@ Q. zip 이 열리지 않고 "손상"이라고 나온다
  도서관        : 볼트의 숨은 폴더 ".도서관". 작품과 상관없이 모아 두는 책들
  PIP 창        : 다른 창 위에 늘 떠 있는 작은 읽기 창
  위젯          : 에피소드 창 글 위에 떠 있는 작은 카드(글자 수 · 시계 · 맞춤법 등)
- 라마 / Ollama : 내 PC에서 돌리는 AI. Ollama는 그 AI를 돌리는 프로그램
  낭독(TTS)     : 글을 소리 내어 읽어 주는 기능
  WebView2      : 윈도우에 들어 있는 Edge 브라우저 엔진. 읽기 화면에 사용
  self-contained: 실행에 필요한 .NET 을 앱 안에 함께 넣은 방식

@@ -281,25 +281,8 @@ public partial class MainForm
 
     /// <summary>File.ReadAllText와 결과는 같지만, 청크 단위로 읽으면서 파일 크기 대비 읽은 바이트로
     /// 진행률을 보고한다. 큰 txt(수십~수백 MB 소설 등)를 열 때 게이지를 보여주려고 둔 것이다.</summary>
-    private static string ReadAllTextWithProgress(string path, IProgress<double>? progress, CancellationToken cancellationToken)
-    {
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
-            bufferSize: 1 << 20, FileOptions.SequentialScan);
-        long total = fs.Length;
-        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var sb = new StringBuilder(total > 0 ? (int)Math.Min(total, int.MaxValue) : 0);
-        char[] buffer = new char[1 << 16];
-        int read;
-        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            sb.Append(buffer, 0, read);
-            // fs.Position은 StreamReader 내부 버퍼링 때문에 실제 디코딩 진행과 정확히 비례하진 않지만,
-            // 게이지용 대략치로는 충분하다.
-            if (total > 0) progress?.Report((double)fs.Position / total);
-        }
-        return sb.ToString();
-    }
+    private static string ReadAllTextWithProgress(string path, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        EpisodeText.ReadAllTextWithProgress(path, progress, cancellationToken);
 
     private async void SaveFile(bool forceDialog)
     {

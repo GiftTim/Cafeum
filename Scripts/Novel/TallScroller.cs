@@ -97,7 +97,7 @@ internal sealed class TallScroller : Panel
     {
         if (header == null || !IsHandleCreated) return;
         int d = header.Height - prevHeaderH;
-        if (pos >= prevHeaderH) pos = Math.Max(0, pos + d); // 본문을 보는 중이면 보던 글이 같은 자리에
+        if (pos > 0 && pos >= prevHeaderH) pos = Math.Max(0, pos + d); // 본문을 보는 중이면 보던 글이 같은 자리에(맨 위에 있을 때는 그대로 맨 위: 처음 머리 높이가 잡힐 때 밀리지 않게)
         prevHeaderH = header.Height;
         if (busy || pending) return;
         pending = true;
@@ -175,7 +175,7 @@ internal sealed class TallScroller : Panel
     }
 
     /// <summary>글이 보이는 영역(스크롤바를 뺀 이 패널 안쪽). 타입라이터 하이라이트 창이 이 영역에 맞춘다.</summary>
-    internal Rectangle ViewportClient => new(0, 0, Math.Max(0, Width - (vbar.Visible ? vbar.Width : 0)), Height);
+    public Rectangle ViewportClient => new(0, 0, Math.Max(0, Width - (vbar.Visible ? vbar.Width : 0)), Height);
 
     private void Place()
     {

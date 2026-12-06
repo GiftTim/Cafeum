@@ -191,16 +191,6 @@ public sealed class AppSettings
     /// <summary>사전 창을 마지막으로 닫을 때의 "x,y,너비,높이,접힘(0/1),탭". 비어 있으면 처음 자리.</summary>
     public string DictWindow { get; set; } = "";
 
-    // ── 라마(Ollama): 도구 > AI (라마) ──
-    /// <summary>Ollama 주소. 내 PC에서 돌아가는 Ollama를 쓰니 글이 밖으로 나가지 않는다.</summary>
-    public string LlamaEndpoint { get; set; } = "http://127.0.0.1:11434";
-    /// <summary>쓸 모델 이름(ollama list에 보이는 이름).</summary>
-    public string LlamaModel { get; set; } = "llama3.2:3b";
-    /// <summary>답의 자유도(0 = 늘 같은 답, 높을수록 다양). 집필용 기본값.</summary>
-    public double LlamaTemperature { get; set; } = 0.7;
-    /// <summary>한 번에 읽을 수 있는 글의 양(토큰). 크게 잡을수록 메모리를 더 쓴다.</summary>
-    public int LlamaNumCtx { get; set; } = 8192;
-
     // ── 회차 글쓰기(Muvel식 "글자 수 세기" 위젯) ──
     /// <summary>한 회차의 목표 글자 수.</summary>
     public int WriterGoalChars { get; set; } = 3000;
@@ -241,6 +231,20 @@ public sealed class AppSettings
     public bool WriterGoalWidget { get; set; } = true;
     /// <summary>목표를 공백 포함 글자 수로 셀지(끄면 공백 제외).</summary>
     public bool WriterGoalWithSpaces { get; set; } = true;
+    /// <summary>회차 전용 편집기에 서식줄(글꼴 · 크기 · 정렬 …)을 붙여 둘지(위젯 모음의 [서식줄 추가]).</summary>
+    public bool EpisodeFormatBar { get; set; }
+    /// <summary>쪽 나눠 쓰기에서 쪽을 가로로 나란히 놓는 수(1~4).</summary>
+    public int EpisodePageCols { get; set; } = 1;
+    /// <summary>회차 쪽(종이)의 배경색("#RRGGBB"). 비어 있으면 테마 색.</summary>
+    public string EpisodePageBack { get; set; } = "";
+    /// <summary>조판 부호(쪽 모서리 ㄱ자 표시)를 보일지.</summary>
+    public bool EpisodeShowMarks { get; set; } = true;
+    /// <summary>서식줄 항목의 순서(키 목록, 구분선은 sep…). 비어 있으면 처음 순서.</summary>
+    public List<string> EpisodeBarOrder { get; set; } = new();
+    /// <summary>서식줄에서 뺀(체크를 푼) 항목의 키.</summary>
+    public List<string> EpisodeBarHidden { get; set; } = new();
+    /// <summary>서식줄 [글자색] 단추가 보여 주는 색 목록("#RRGGBB"). 비어 있으면 처음 색들.</summary>
+    public List<string> EpisodeBarColors { get; set; } = new();
 
     /// <summary>볼트(폴더 경로)별 북마크한 파일들.</summary>
     public Dictionary<string, List<string>> Bookmarks { get; set; } = new();

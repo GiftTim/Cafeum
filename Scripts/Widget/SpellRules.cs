@@ -2,12 +2,12 @@ using System.Text.RegularExpressions;
 
 namespace Cafeum;
 
-/// <summary>맞춤법 검사에서 찾은 한 곳: 글 안의 자리, 틀린 말, 추천하는 말, 이유. Source: 0 내장 사전 · 1 AI(라마).</summary>
-internal sealed record SpellIssue(int Start, int Length, string Wrong, string Suggest, string Note, int Source = 0);
+/// <summary>맞춤법 검사에서 찾은 한 곳: 글 안의 자리, 틀린 말, 추천하는 말, 이유.</summary>
+internal sealed record SpellIssue(int Start, int Length, string Wrong, string Suggest, string Note);
 
 /// <summary>
-/// 내장 맞춤법 사전(인터넷 · AI 없이 바로 동작): 자주 틀리는 낱말 · 활용 · 띄어쓰기를 규칙으로 찾는다.
-/// 오탐을 줄이려고 "거의 틀림없는" 것만 담았다 — 문맥이 필요한 것(되/돼 일부, 띄어쓰기 전반 등)은 AI 검사가 맡는다.
+/// 내장 맞춤법 사전(인터넷 없이 바로 동작): 자주 틀리는 낱말 · 활용 · 띄어쓰기를 규칙으로 찾는다.
+/// 오탐을 줄이려고 "거의 틀림없는" 것만 담았다 — 문맥이 필요한 것(되/돼 일부, 띄어쓰기 전반 등)은 담지 않는다.
 /// </summary>
 internal static class SpellRules
 {
@@ -93,38 +93,5 @@ internal static class SpellRules
             end = f.Start + f.Length;
         }
         return result;
-    }
-
-    /// <summary>원문과 AI가 고친 글을 낱말 단위로 견줘 바뀐 곳들을 찾는다(chunkStart는 이 조각이 글 전체에서 시작하는 자리). 너무 많이 바뀌었으면 null.</summary>
-    public static List<SpellIssue>? Diff(string original, string corrected, int chunkStart)
-    {
-        var a = Regex.Matches(original, @"\S+").Cast<Match>().ToList();
-        var b = Regex.Matches(corrected, @"\S+").Cast<Match>().Select(m => m.Value).ToList();
-        if (a.Count == 0 || a.Count > 600 || b.Count > 700) return null;
-        int n = a.Count, k = b.Count;
-        var lcs = new int[n + 1, k + 1];
-        for (int i = n - 1; i >= 0; i--)
-            for (int j = k - 1; j >= 0; j--)
-                lcs[i, j] = a[i].Value == b[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
-        var list = new List<SpellIssue>();
-        int ai = 0, bj = 0, changed = 0;
-        while (ai < n || bj < k)
-        {
-            if (ai < n && bj < k && a[ai].Value == b[bj]) { ai++; bj++; continue; }
-            int sa = ai, sb = bj;
-            while ((ai < n || bj < k) && !(ai < n && bj < k && a[ai].Value == b[bj]))
-            {
-                if (ai < n && (bj >= k || lcs[ai + 1, bj] >= lcs[ai, bj + 1])) ai++; else bj++;
-            }
-            if (ai > sa) // 원문에서 바뀐 낱말이 있어야 자리가 정해진다(끼워 넣기만 한 것은 건너뛴다)
-            {
-                int s = a[sa].Index, e = a[ai - 1].Index + a[ai - 1].Length;
-                string wrong = original.Substring(s, e - s), suggest = string.Join(" ", b.GetRange(sb, bj - sb));
-                changed += ai - sa;
-                if (suggest.Length > 0 && suggest != wrong) list.Add(new SpellIssue(chunkStart + s, e - s, wrong, suggest, "AI가 고쳤어요", 1));
-            }
-        }
-        if (changed > Math.Max(8, a.Count * 0.4)) return null; // 문장을 다시 쓴 수준이면 맞춤법 목록으로 쓰지 않는다
-        return list;
     }
 }

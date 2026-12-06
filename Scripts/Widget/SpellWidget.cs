@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 namespace Cafeum;
 
 /// <summary>
-/// 맞춤법 검사기 위젯: 머리 줄 [검사 아이콘 · 맞춤법 검사 · 개수 · ^] 밑에 [상태 · AI 검사 · 모두 고치기] 줄, 그 밑에 틀린 곳 목록.
+/// 맞춤법 검사기 위젯: 머리 줄 [검사 아이콘 · 맞춤법 검사 · 개수 · ^] 밑에 [상태 · 모두 고치기] 줄, 그 밑에 틀린 곳 목록.
 /// 목록 줄을 누르면 글의 그 자리로 가고(JumpRequested), 줄 오른쪽 [고치기]를 누르면 추천하는 말로 바꾼다(FixRequested).
 /// [^]를 누르면 머리 줄만 남은 작은 창으로 접힌다. 머리 · 빈 곳을 끌어 옮길 수 있다.
 /// </summary>
@@ -11,18 +11,17 @@ internal sealed class SpellWidget : Control
 {
     private List<SpellIssue> issues = new();
     private string status = "";
-    private bool aiAvailable, aiBusy, expanded = true, dragging, hotFold, hasChecked;
+    private bool expanded = true, dragging, hotFold, hasChecked;
     private Point dragFrom;
-    private int scroll, hotRow = -1, hotBtn = -1; // hotBtn: 0 AI · 1 모두 고치기 · 2 접기 · 3 줄의 [고치기]
+    private int scroll, hotRow = -1, hotBtn = -1; // hotBtn: 1 모두 고치기 · 2 접기 · 3 줄의 [고치기]
     private Color back = Color.White, fore = Color.Black, accent = Color.SteelBlue;
     private readonly List<(Rectangle R, int Index)> fixRects = new();
     private readonly List<(Rectangle R, int Index)> rowRects = new();
-    private Rectangle foldRect, aiRect, allRect;
+    private Rectangle foldRect, allRect;
 
     public event Action<int>? JumpRequested;
     public event Action<int>? FixRequested;
     public event Action? FixAllRequested;
-    public event Action? AiRequested;
     public event Action? Moved;
     public event Action? ExpandedChanged;
 
@@ -50,7 +49,6 @@ internal sealed class SpellWidget : Control
         Invalidate();
     }
 
-    public void SetAi(bool available, bool busy) { if (aiAvailable == available && aiBusy == busy) return; aiAvailable = available; aiBusy = busy; Invalidate(); }
     public void SetColors(Color b, Color f, Color a) { if (b == back && f == fore && a == accent) return; back = b; fore = f; accent = a; Invalidate(); }
 
     private int ListH() => issues.Count == 0 ? S(64) : Math.Min(issues.Count, MaxRows) * RowH;
@@ -108,7 +106,7 @@ internal sealed class SpellWidget : Control
             return;
         }
         int row = HitRow(e.Location), fx = HitFix(e.Location);
-        int b = foldRect.Contains(e.Location) ? 2 : aiRect.Contains(e.Location) ? 0 : allRect.Contains(e.Location) ? 1 : fx >= 0 ? 3 : -1;
+        int b = foldRect.Contains(e.Location) ? 2 : allRect.Contains(e.Location) ? 1 : fx >= 0 ? 3 : -1;
         if (row != hotRow || b != hotBtn) { hotRow = row; hotBtn = b; Invalidate(); }
         Cursor = b >= 0 || row >= 0 ? Cursors.Hand : Cursors.SizeAll;
     }
@@ -118,7 +116,7 @@ internal sealed class SpellWidget : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left && HitRow(e.Location) < 0 && !foldRect.Contains(e.Location) && !aiRect.Contains(e.Location) && !allRect.Contains(e.Location)) { dragging = true; dragFrom = e.Location; Capture = true; }
+        if (e.Button == MouseButtons.Left && HitRow(e.Location) < 0 && !foldRect.Contains(e.Location) && !allRect.Contains(e.Location)) { dragging = true; dragFrom = e.Location; Capture = true; }
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -134,7 +132,6 @@ internal sealed class SpellWidget : Control
         if (e.Button != MouseButtons.Left) return;
         if (foldRect.Contains(e.Location)) { Expanded = !expanded; return; }
         if (!expanded) return;
-        if (aiRect.Contains(e.Location)) { AiRequested?.Invoke(); return; }
         if (allRect.Contains(e.Location) && issues.Count > 0) { FixAllRequested?.Invoke(); return; }
         int fx = HitFix(e.Location);
         if (fx >= 0) { FixRequested?.Invoke(fx); return; }
@@ -189,15 +186,14 @@ internal sealed class SpellWidget : Control
             float cx = foldRect.X + foldRect.Width / 2f, cy = foldRect.Y + foldRect.Height / 2f, d = 5f * u;
             Shapes.Chevron(g, pen, cx, cy, d, d / 2, expanded ? Arrow.Up : Arrow.Down);
         }
-        if (!expanded) { aiRect = allRect = Rectangle.Empty; return; }
+        if (!expanded) { allRect = Rectangle.Empty; return; }
 
-        // 도구 줄: 상태 ········ [AI 검사] [모두 고치기]
+        // 도구 줄: 상태 ········ [모두 고치기]
         int ty = HeaderH;
-        using (var sf = new Font(Font.FontFamily, 9.5f)) TextRenderer.DrawText(g, status, sf, new Rectangle(S(16), ty, S(120), ToolH), aiBusy ? accent : dim, L);
+        using (var sf = new Font(Font.FontFamily, 9.5f)) TextRenderer.DrawText(g, status, sf, new Rectangle(S(16), ty, Math.Max(S(60), Width - S(16) - S(14) - S(78) - S(8)), ToolH), dim, L);
         using var bf = new Font(Font.FontFamily, 9f, FontStyle.Bold);
         int bh = S(28), by = ty + (ToolH - bh) / 2;
         allRect = new Rectangle(Width - S(14) - S(78), by, S(78), bh);
-        aiRect = new Rectangle(allRect.Left - S(8) - S(74), by, S(74), bh);
         void Pill(Rectangle r, string text, bool enabled, bool hot, bool primary)
         {
             using var path = Rounded(r, S(8));
@@ -205,7 +201,6 @@ internal sealed class SpellWidget : Control
             else { using var b = new SolidBrush(hot && enabled ? Themes.Blend(card, fore, 0.06f) : card); g.FillPath(b, path); using var pen = new Pen(line); g.DrawPath(pen, path); }
             TextRenderer.DrawText(g, text, bf, r, primary && enabled ? Color.White : enabled ? fore : Themes.Blend(card, fore, 0.3f), C);
         }
-        Pill(aiRect, aiBusy ? "중지" : "AI 검사", aiAvailable || aiBusy, hotBtn == 0, true);
         Pill(allRect, "모두 고치기", issues.Count > 0, hotBtn == 1, false);
         using (var pen = new Pen(line)) g.DrawLine(pen, S(12), ty + ToolH - 1, Width - S(12), ty + ToolH - 1);
 
@@ -241,8 +236,8 @@ internal sealed class SpellWidget : Control
             TextRenderer.DrawText(g, it.Wrong, wst, new Rectangle(tx, r.Y + S(6), w1c, S(24)), red, L);
             TextRenderer.DrawText(g, "→", wf, new Rectangle(tx + w1c + S(4), r.Y + S(6), S(18), S(24)), dim, C);
             TextRenderer.DrawText(g, it.Suggest, wf, new Rectangle(tx + w1c + S(24), r.Y + S(6), Math.Max(S(20), room - w1c - S(24)), S(24)), green, L);
-            // 줄 2: 이유 (AI가 찾은 것은 표시)
-            string note = (it.Source == 1 ? "AI · " : "") + it.Note;
+            // 줄 2: 이유
+            string note = it.Note;
             TextRenderer.DrawText(g, note, nf2, new Rectangle(tx, r.Y + S(30), room, S(20)), dim, L);
             // [고치기]
             bool hotFix = hotBtn == 3 && HitFix(PointToClient(Cursor.Position)) == i;

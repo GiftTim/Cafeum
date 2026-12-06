@@ -124,50 +124,18 @@ public partial class MainForm
 
     // ───────── 서식 보관: 글(.txt)은 순수한 글로 두고, 서식은 옆 숨김 폴더의 .rtf에 따로 둔다 ─────────
 
-    private string? FormatSidecarPath()
-    {
-        if (string.IsNullOrEmpty(currentPath) || Path.GetDirectoryName(currentPath) is not string dir) return null;
-        return Path.Combine(NovelFiles.PathOf(dir, NovelFiles.FormatDirName), Path.GetFileName(currentPath) + ".rtf");
-    }
-
-    private static readonly System.Text.RegularExpressions.Regex HasFormatRegex =
-        new(@"\\(b|i|ul|strike)(?![a-z0-9\-])|\\cf[1-9]", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    /// <summary>서식이 하나라도 있으면 옆 .rtf에 저장하고, 없으면 있던 서식 파일을 지운다.</summary>
+    /// <summary>서식이 하나라도 있으면 옆 .rtf에 저장하고, 없으면 있던 서식 파일을 지운다(EpisodeText).</summary>
     private void SaveFormatSidecar()
     {
-        string? p = FormatSidecarPath();
-        if (p == null) return;
-        try
-        {
-            string rtf = mainEditor.Rtf ?? "";
-            if (HasFormatRegex.IsMatch(rtf))
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-                var di = new DirectoryInfo(Path.GetDirectoryName(p)!);
-                if ((di.Attributes & FileAttributes.Hidden) == 0) di.Attributes |= FileAttributes.Hidden;
-                SafeFile.WriteAllText(p, rtf, System.Text.Encoding.ASCII);
-            }
-            else if (File.Exists(p)) File.Delete(p);
-        }
+        try { EpisodeText.SaveFormatSidecar(currentPath, mainEditor.Rtf ?? ""); }
         catch (Exception ex)
         {
             // 서식 보관에 실패해도 글 저장은 그대로. 다음에 열면 서식이 빠져 있으니 알려는 준다.
-            AppLog.Write($"서식 파일을 저장하지 못했어요: {p}", ex);
+            AppLog.Write($"서식 파일을 저장하지 못했어요: {EpisodeText.FormatSidecarPath(currentPath)}", ex);
             if (!IsDisposed) ShowToast("글은 저장했지만 서식(굵게 · 색 등)은 저장하지 못했어요", 4000);
         }
     }
 
     /// <summary>글을 연 직후: 이 파일의 서식 보관본이 있고 글자가 똑같으면 서식을 입힌다(글이 밖에서 바뀌었으면 서식은 버린다).</summary>
-    private void TryLoadFormatSidecar(string plainText)
-    {
-        string? p = FormatSidecarPath();
-        if (p == null || !File.Exists(p)) return;
-        try
-        {
-            mainEditor.Rtf = File.ReadAllText(p, System.Text.Encoding.ASCII);
-            if (mainEditor.Text != plainText) mainEditor.Text = plainText; // 글이 달라졌다 — 서식 없이
-        }
-        catch { mainEditor.Text = plainText; }
-    }
+    private void TryLoadFormatSidecar(string plainText) => EpisodeText.TryLoadFormatSidecar(currentPath, mainEditor, plainText);
 }

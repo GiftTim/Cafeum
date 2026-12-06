@@ -65,8 +65,14 @@ internal sealed class PaperForm : Form
     private static void SetMm(NumericUpDown n, double v) =>
         n.Value = double.IsFinite(v) ? (decimal)Math.Clamp(v, (double)n.Minimum, (double)n.Maximum) : n.Minimum;
 
-    public PaperForm(PaperSetup? current)
+    private readonly bool allowFit;
+    private int Off => allowFit ? 1 : 0;
+    private bool IsFit => allowFit && kind.SelectedIndex == 0;
+
+    /// <summary>allowFit가 false면 "화면에 맞춤 (용지 없음)"을 고르는 칸을 없앤다(회차 편집기: 늘 용지가 있다).</summary>
+    public PaperForm(PaperSetup? current, bool allowFit = true)
     {
+        this.allowFit = allowFit;
         Text = "편집 용지";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = MaximizeBox = false;
@@ -88,7 +94,7 @@ internal sealed class PaperForm : Form
         }
         Label L(string t) => new() { Text = t, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(8, 6, 4, 0) };
 
-        kind.Items.Add(FitName);
+        if (allowFit) kind.Items.Add(FitName);
         foreach (var p in Presets) kind.Items.Add($"{p.Name}  [{p.W:0.#} x {p.H:0.#} mm]");
         kind.Items.Add(CustomName);
 
@@ -135,13 +141,14 @@ internal sealed class PaperForm : Form
         MinimumSize = Size;
 
         // 지금 값으로 채운다
-        var cur = current ?? new PaperSetup { Fit = true };
+        var cur = current ?? (allowFit ? new PaperSetup { Fit = true } : new PaperSetup());
+        if (!allowFit && cur.Fit) cur = new PaperSetup();
         loading = true;
-        if (cur.Fit) kind.SelectedIndex = 0;
+        if (cur.Fit && allowFit) kind.SelectedIndex = 0;
         else
         {
             int idx = Array.FindIndex(Presets, p => p.Name == cur.Name);
-            kind.SelectedIndex = idx >= 0 ? idx + 1 : kind.Items.Count - 1;
+            kind.SelectedIndex = idx >= 0 ? idx + Off : kind.Items.Count - 1;
         }
         SetMm(width, cur.Width); SetMm(height, cur.Height);
         (cur.Landscape ? landscape : portrait).Checked = true;
@@ -154,9 +161,9 @@ internal sealed class PaperForm : Form
         {
             if (loading) return;
             int i = kind.SelectedIndex;
-            if (i >= 1 && i <= Presets.Length)
+            if (i >= Off && i < Off + Presets.Length)
             {
-                var (_, w, h) = Presets[i - 1];
+                var (_, w, h) = Presets[i - Off];
                 loading = true;
                 bool land = landscape.Checked;
                 width.Value = (decimal)(land ? h : w);
@@ -170,7 +177,7 @@ internal sealed class PaperForm : Form
             if (loading) return;
             loading = true;
             (width.Value > height.Value ? landscape : portrait).Checked = true;
-            if (kind.SelectedIndex != 0) kind.SelectedIndex = kind.Items.Count - 1; // 손으로 고치면 사용자 지정
+            if (!IsFit) kind.SelectedIndex = kind.Items.Count - 1; // 손으로 고치면 사용자 지정
             loading = false;
             preview.Invalidate();
         }
@@ -195,11 +202,11 @@ internal sealed class PaperForm : Form
         FormClosing += (_, e) =>
         {
             if (DialogResult != DialogResult.OK) return;
-            if (kind.SelectedIndex == 0) { Result = new PaperSetup { Fit = true }; return; }
+            if (IsFit) { Result = new PaperSetup { Fit = true }; return; }
             double w = (double)width.Value, h = (double)height.Value;
             var p = new PaperSetup
             {
-                Name = kind.SelectedIndex <= Presets.Length ? Presets[kind.SelectedIndex - 1].Name : CustomName,
+                Name = kind.SelectedIndex - Off is >= 0 and var pi && pi < Presets.Length ? Presets[pi].Name : CustomName,
                 Width = w, Height = h, Landscape = w > h,
                 Top = (double)top.Value, Bottom = (double)bottom.Value, Left = (double)left.Value, Right = (double)right.Value,
                 Header = (double)header.Value, Footer = (double)footer.Value, Gutter = (double)gutter.Value,
@@ -216,7 +223,7 @@ internal sealed class PaperForm : Form
 
     private void UpdateEnabled()
     {
-        bool paper = kind.SelectedIndex != 0;
+        bool paper = !IsFit;
         foreach (Control c in new Control[] { width, height, portrait, landscape, top, bottom, left, right, header, footer, gutter }) c.Enabled = paper;
         preview.Invalidate();
     }
@@ -225,7 +232,7 @@ internal sealed class PaperForm : Form
     {
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        if (kind.SelectedIndex == 0)
+        if (IsFit)
         {
             using var f = new Font(Font.FontFamily, 9f);
             TextRenderer.DrawText(g, "창 폭에 맞춰 보여줍니다", f, preview.ClientRectangle, SystemColors.GrayText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);

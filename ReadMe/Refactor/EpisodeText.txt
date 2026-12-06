@@ -1,0 +1,9 @@
+EpisodeText.cs (Scripts/Editor)
+
+회차 txt를 읽고 쓰는 공용 도구예요. 뷰어(MainForm)와 회차 전용 편집기(EpisodeEditor)가 함께 써요. 예전에는 MainForm.TxtEdit.cs · MainForm.Files.cs · MainForm.Para.cs 안에 있던 것을 그대로 옮겼고, MainForm 쪽에는 같은 이름의 짧은 입구만 남겼어요.
+
+ToCrlf: 글 상자의 줄바꿈(\n)을 파일의 줄바꿈(\r\n)으로
+LooksLikeText: 파일 앞부분에 NUL이 있으면 글 파일이 아니다(UTF-16은 BOM으로)
+ReadDetectEncoding: BOM과 글자 모양으로 UTF-8 · UTF-8 BOM · UTF-16 · CP949를 알아내서 읽기
+ReadAllTextWithProgress: 큰 파일을 게이지와 함께 읽기
+FormatSidecarPath / SaveFormatSidecar / TryLoadFormatSidecar: 글자 서식(.rtf)을 작품 폴더의 숨김 폴더 .cafeum-fmt에 따로 보관하고, 다시 열 때 글자가 똑같으면 입히기
