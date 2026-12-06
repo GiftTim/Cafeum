@@ -35,7 +35,27 @@ static partial class Program
                 Say($"=== {chars}자 문서 열기 {sw.ElapsedMilliseconds}ms → {pages}쪽 ===");
                 box.Focus(); Pump(100);
 
-                foreach (var (name, at) in pasteOnly ? Array.Empty<(string, int)>() : new[] { ("맨 앞", 20), ("중간", box.TextLength / 2), ("맨 끝", box.TextLength) })
+                if (Environment.GetEnvironmentVariable("CAFEUM_BENCH_JUMP") == "1")
+                {
+                    // 앞에서 글을 친 직후(또는 잠깐 쉰 뒤) 문서 중간 · 끝으로 이동할 때 걸리는 시간
+                    string expected = box.Text;
+                    foreach (var (jname, target, waitMs) in new[] { ("바로 중간으로", box.TextLength / 2, 0), ("바로 끝으로", box.TextLength, 0), ("2초 쉬고 끝으로", box.TextLength, 2000) })
+                    {
+                        box.Select(20, 0); Pump(100);
+                        for (int c = 0; c < 50; c++) { box.SelectedText = "가"; Application.DoEvents(); }
+                        expected = expected.Insert(20, new string('가', 50));
+                        if (waitMs > 0) Pump(waitMs);
+                        var sj = Stopwatch.StartNew();
+                        box.Select(Math.Min(target, box.TextLength), 0);
+                        ((PagedEditor)box).EnsureCaretVisible(true); // 커서 자리가 화면에 오도록 스크롤(실제 이동처럼)
+                        long jump = sj.ElapsedMilliseconds;
+                        WaitIdle(box);
+                        Say($"{chars}자 문서, 앞에서 50자 친 뒤 {jname} 이동: 이동 호출 {jump}ms, 연쇄가 다 끝날 때까지 {sj.ElapsedMilliseconds}ms, 글 검사 {(box.Text == expected ? "정확" : "달라짐!")}");
+                    }
+                    ed.Close(); host.Close(); host.Dispose();
+                    continue;
+                }
+                foreach (var (name, at) in pasteOnly ? Array.Empty<(string, int)>() : Environment.GetEnvironmentVariable("CAFEUM_BENCH_ONLYEND") == "1" ? new[] { ("맨 끝", box.TextLength) } : new[] { ("맨 앞", 20), ("중간", box.TextLength / 2), ("맨 끝", box.TextLength) })
                 {
                     box.Select(at, 0); Pump(50);
                     if (!enterOnly) TypeChars(box, "가나다라마바사아자차카타파하 ", 200, name + " 글자 200개", Say);

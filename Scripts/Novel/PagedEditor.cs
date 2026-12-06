@@ -85,7 +85,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             // 글을 치는 중에는 화면 밖 쪽의 밀기 연쇄를 미룬다(키 사이마다 10ms+ 조각이 끼어 입력이 느려진다). 잠깐 멈추면 이어서 한다
             if (contFrom >= 0 && Environment.TickCount64 - lastEdit < TypingIdleMs) { contTimer.Interval = TypingIdleMs / 3; contTimer.Start(); return; }
             contTimer.Interval = 1;
-            FlushPending();
+            FlushPending(-1);
         };
         Disposed += (_, _) => retry.Dispose();
     }
@@ -177,7 +177,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     {
         if (header == null) return;
         int vh = ViewH, ex = Math.Max(pageH / 2, vh / 2);
-        if (contFrom >= 0 && reflowDepth == 0 && !flushing && PendingNearView(vh, ex)) FlushPending(); // 아직 안 밀린 쪽이 화면에 들어오기 전에 경계를 맞춘다
+        if (contFrom >= 0 && reflowDepth == 0 && !flushing) { int through = PendingFrontInView(vh, ex); if (through >= 0) FlushPending(through); } // 글이 넘친 맨 앞 쪽이 화면 근처에 오면 그 근처까지만 먼저 맞춘다
         foreach (var p in pages.ToList())
         {
             int top = p.Top, bottom = p.Bottom;
@@ -648,14 +648,14 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     /// <summary>from쪽부터 넘침 · 당김을 맞춘다. 한글을 조합하는 중이면 끝난 뒤로 미룬다.
     /// 당김은 그 쪽의 글이 줄었을 때(또는 pullAll)만 시험한다 — 글자를 칠 때마다 다음 쪽 첫 줄이 들어가는지 재 보면 느리다.</summary>
     private int reflowDepth; // Reflow 안(뒷정리 포함)에서는 미뤄 둔 연쇄를 다시 끌어오지 않는다
-    private void Reflow(int from, bool pullAll = false)
+    private void Reflow(int from, bool pullAll = false, int through = -1)
     {
         reflowDepth++;
-        try { ReflowCore(from, pullAll); }
+        try { ReflowCore(from, pullAll, through); }
         finally { reflowDepth--; }
     }
 
-    private void ReflowCore(int from, bool pullAll)
+    private void ReflowCore(int from, bool pullAll, int through)
     {
         if (reflowing || pages.Count == 0) return;
         if (!IsHandleCreated) { pendingFull = true; return; }
@@ -692,7 +692,8 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
                 }
                 if (!pullAll && !touchedNext && i > from) break;
                 // 줄이 하나 늘어 뒤 쪽까지 밀려 내려가는 연쇄: 시간이 걸렸고 뒤의 쪽이 모두 화면 밖이면 나머지는 틈틈이 이어서 한다(키 입력이 막히지 않게)
-                if (!pullAll && touchedNext && sw.ElapsedMilliseconds > 10 && i + 1 < pages.Count && !pages.Skip(i + 1).Any(q => q.Visible)) { deferFrom = i + 1; break; }
+                if (!pullAll && touchedNext && through >= 0 && i >= through && i + 1 < pages.Count) { deferFrom = i + 1; break; }
+                if (!pullAll && touchedNext && through < 0 && sw.ElapsedMilliseconds > 10 && i + 1 < pages.Count && !pages.Skip(i + 1).Any(q => q.Visible)) { deferFrom = i + 1; break; }
             }
             // 끝의 빈 쪽 정리(커서 자리로 필요한 빈 쪽은 남긴다)
             if (deferFrom < 0)
@@ -730,8 +731,8 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private bool flushing;
     private const int TypingIdleMs = 300; // 마지막 글자를 친 뒤 이만큼 쉬어야 미뤄 둔 쪽 나눔을 이어서 한다
 
-    /// <summary>미뤄 둔 쪽 나눔을 지금 이어서 끝까지 한다.</summary>
-    private void FlushPending()
+    /// <summary>미뤄 둔 쪽 나눔을 지금 이어서 한다. through가 있으면 그 쪽까지만 맞추고 나머지는 다시 미룬다(−1이면 끝까지).</summary>
+    private void FlushPending(int through)
     {
         if (flushing) return;
         flushing = true;
@@ -739,21 +740,22 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         {
             contTimer.Stop();
             int f = contFrom; contFrom = -1;
-            if (f >= 0 && pages.Count > 0) Reflow(Math.Min(f, pages.Count - 1));
+            if (f >= 0 && pages.Count > 0) Reflow(Math.Min(f, pages.Count - 1), false, through);
         }
         finally { flushing = false; }
     }
 
-    /// <summary>미뤄 둔 쪽(contFrom부터)이 화면 근처에 있는가.</summary>
-    private bool PendingNearView(int vh, int ex)
+    /// <summary>미뤄 둔 연쇄에서 글이 넘쳐 있는 쪽은 맨 앞 한 쪽(contFrom)뿐이고, 그 뒤 쪽들은 아직 안 건드린 멀쩡한 쪽이다.
+    /// 그러니 contFrom 쪽이 화면 근처에 왔을 때만 손보면 된다(멀리 떨어진 쪽으로 이동할 때 연쇄를 억지로 돌릴 필요가 없다).
+    /// 화면 근처에 걸친 마지막 쪽 번호를 돌려준다(손볼 게 없으면 −1).</summary>
+    private int PendingFrontInView(int vh, int ex)
     {
-        for (int k = Math.Max(0, contFrom); k < pages.Count; k++)
-        {
-            var p = pages[k];
-            if (p.Top > vh + ex) break;
-            if (p.Bottom >= -ex) return true;
-        }
-        return false;
+        if (contFrom < 0 || contFrom >= pages.Count) return -1;
+        var front = pages[contFrom];
+        if (front.Bottom < -ex || front.Top > vh + ex) return -1;
+        int last = contFrom;
+        while (last + 1 < pages.Count && pages[last + 1].Top <= vh + ex) last++;
+        return last;
     }
 
     private const int BulkTail = 4000; // 이보다 긴 꼬리는 한꺼번에 나눈다(글자 수)
