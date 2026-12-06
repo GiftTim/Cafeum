@@ -5,7 +5,7 @@
 Core      저장 · 설정 · 테마 같은 화면 없는 공용 코드: AppLog, AppSettings, AppShared, DebouncedSave, DialogExtensions, JsonFile, LibraryStore, MenuGuard, NaturalStringComparer, SafeFile, SettingKind, ShellMenu, TempCleanup, Themes, Updater
 UI        그림 표현(아이콘 · 도형): PinIcon, PurpleIcons, Shapes(공용 도형: 꺾쇠 · × · + · 둥근 네모), LibraryPalette(색 묶음) · PillButton(둥근 납작 버튼, 여섯 곳이 씀) · Icons(사이드바 · 위젯 패널이 같이 쓰는 타입라이터 · 위젯 · 메모 · 따옴표 · 체크 아이콘). 둘 이상 쓰는 아이콘 그리기는 여기로 모아요.
 Window    창과 서재 화면의 틀: VaultForm, VaultSidebar, SettingsForm, HelpForm, WindowTitleBar, DocTabStrip, SidebarBrand, LibraryChrome(서재 화면 부품), FullScreenButton, ToastLabel
-Novel     작품 안의 작업 화면: NovelHome, NovelWorkspace, EpisodePanel, NovelStore, HeadingEditor, PageLockTextBox, PlotCanvas 등. 여러 화면이 쓰는 부품도 여기 있어요: UnitUpDown, FontCache, GroupOverflow, IconMenuItem, ScopedMenuItem
+Novel     작품 안의 작업 화면: NovelHome, NovelWorkspace, EpisodePanel, EpisodeEditor(회차 쓰는 화면), PagedEditor, WriterHeader, NovelStore, HeadingEditor, PageLockTextBox, PlotCanvas 등. 여러 화면이 쓰는 부품도 여기 있어요: UnitUpDown, FontCache, GroupOverflow, IconMenuItem, ScopedMenuItem
 Wiki      위키: Wiki, WikiPage(위키 창), WikiGroupPage(대분류창 · 분류창), WikiMindMapView, WikiSimpleView, WikiViewBase, WikiWidgets, WikiAttrPopup, WikiClassDialog, WikiCreateDialog, PhotoCropDialog
 Widget    위젯과 떠 있는 창: WidgetPanel, WidgetOverlayForm, TypewriterOverlay, ClockWidget, SpecialCharWidget, SpellWidget, SpellRules, PomodoroWidget, PomodoroCore, DictionaryWindow, DictionaryData, WordBook, MemoView, MemoWindow, StickyNote, IWriterHost(위젯이 에피소드 창을 쓰는 창구), FloatingWidgetPlacer(떠 있는 위젯 자리 잡기), ClockWidgetController, SpecialWidgetController, SpellWidgetController
 Reader    읽기 화면(뷰어)과 MainForm의 나머지 조각들
@@ -14,6 +14,6 @@ Reader    읽기 화면(뷰어)과 MainForm의 나머지 조각들
             Shell    껍데기: 몰입 모드 · 단축키 · 툴바 · 서식 줄 · 상태 줄 · 참고 자료 줄 · 낭독 팝업
             (MainForm.cs · MainForm.Features.cs에는 읽기 · 글쓰기가 아직 섞여 있어요. MainForm.cs에서 epub · 만화 구간은 떼어 냈어요)
 Schedule  일정: ScheduleView
-Test      개발용 점검: ShotTest, MenuGuard.Test (Debug 빌드에만 들어가요)
+Test      개발용 점검: ShotTest, MenuGuard.Test, EditBench(쪽 나눔 점검: 글자 · 엔터 · 붙여넣기를 자동으로 넣고 시간과 글 일치를 잼) (Debug 빌드에만 들어가요)
 
 MainForm에서 위젯 조각(시계, 특수문자, 맞춤법)은 떼어 냈어요(2026-11-23). MainForm은 IWriterHost라는 창구만 내어 주고(MainForm.WriterHost.cs), 위젯 쪽 코드는 Widget 폴더의 독립 클래스가 맡아요. 남은 일: UI에 공용 도형 도우미 합치기, 읽기와 글쓰기 나누기.

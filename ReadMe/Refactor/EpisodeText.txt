@@ -1,4 +1,4 @@
-EpisodeText.cs (Scripts/Editor)
+EpisodeText.cs (Scripts/Novel)
 
 회차 txt를 읽고 쓰는 공용 도구예요. 뷰어(MainForm)와 회차 전용 편집기(EpisodeEditor)가 함께 써요. 예전에는 MainForm.TxtEdit.cs · MainForm.Files.cs · MainForm.Para.cs 안에 있던 것을 그대로 옮겼고, MainForm 쪽에는 같은 이름의 짧은 입구만 남겼어요.
 

@@ -103,13 +103,13 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
 
     // ───────── 쪽 만들기 · 지우기 ─────────
 
-    private PageLockTextBox AddPage()
+    private PageLockTextBox AddPage(int at = -1)
     {
         // 쪽은 숨겨서(창을 만들지 않고) 글만 들고 있는다. 화면 근처에 오면 UpdateLive가 설정을 주고 보인다.
         var b = new PageLockTextBox { BorderStyle = BorderStyle.None, PageMarks = true, WheelHook = WheelScroll, CaretHook = () => EnsureCaretVisible(false), Visible = false };
         b.ScrollBars = ScrollBars.None;
         Controls.Add(b);
-        pages.Add(b);
+        if (at < 0 || at >= pages.Count) pages.Add(b); else pages.Insert(at, b);
         b.TextChanged += (_, _) => OnPageTextChanged(b);
         b.GotFocus += (_, _) => active = b;
         b.SelectionChanged += (_, _) => { if (!reflowing && !applyingSel && !multi) { FixTrailingCaret(b); SelectionChanged?.Invoke(this, EventArgs.Empty); } };
@@ -661,7 +661,13 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             {
                 bool touchedNext = false;
                 int k = OverflowOfText(pages[i].CachedText); // 넘친 첫 글자(없으면 −1). 그 앞까지는 들어가니 한 번 옮기면 끝이다
-                if (k >= 0) { MoveTail(i, k); touchedNext = true; }
+                if (k >= 0)
+                {
+                    // 넘친 꼬리가 여러 쪽 분량이면(큰 붙여넣기) 쪽마다 한 쪽씩 떠넘기지 않고 한 번에 나눠 새 쪽으로 끼워 넣는다
+                    if (pages[i].CachedLength - k > BulkTail && !pages[i].HasFormat) i += BulkSplit(i, k);
+                    else MoveTail(i, k);
+                    touchedNext = true;
+                }
                 if (EndsWithNewline(pages[i]) && i + 1 == pages.Count && TrailingUnfit(pages[i])) { AddPage(); touchedNext = true; }
                 if (pull)
                 {
@@ -682,7 +688,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             AppLog.Write("쪽 나눔 중 오류", ex);
             ok = false;
         }
-        finally { reflowing = false; }
+        finally { reflowing = false; ThawAll(); }
         if (!ok)
         {
             AppLog.Write("쪽 나눔 뒤 글이 달라져 이전 상태로 되돌렸어요.");
@@ -706,12 +712,64 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private readonly System.Windows.Forms.Timer contTimer = new() { Interval = 1 };
     private int contFrom = -1;
 
+    private const int BulkTail = 4000; // 이보다 긴 꼬리는 한꺼번에 나눈다(글자 수)
+
+    /// <summary>i쪽의 k번째 글자부터 끝까지(여러 쪽 분량)를 Paginate로 한 번에 나눠, 꽉 찬 쪽은 i쪽 바로 뒤에 새 쪽으로 끼우고 마지막 조각은 원래 다음 쪽 맨 앞에 붙인다.
+    /// 쪽마다 한 쪽씩 떠넘기면(MoveTail) 글이 쪽 수만큼 되풀이해서 옮겨져 3만 자 붙여넣기에 40초가 걸렸다. 돌려주는 값은 끼운 새 쪽의 수(호출한 쪽의 번호를 그만큼 건너뛰면 마지막 조각을 받은 쪽이다).</summary>
+    private int BulkSplit(int i, int k)
+    {
+        var src = pages[i];
+        Freeze(src);
+        string tail = src.CachedText.Substring(k);
+        RemoveRange(src, k, tail.Length);
+        if (src.IsHandleCreated) src.ClearUndo();
+        var chunks = Paginate(tail);
+        int full = chunks.Count - 1;
+        bool was = batch; batch = true; // 쪽을 끼울 때마다 자리를 다시 잡지 않는다(끝에서 한 번)
+        try
+        {
+            for (int c = 0; c < full; c++)
+            {
+                var b = AddPage(i + 1 + c);
+                b.Text = chunks[c];
+                b.FitLen = chunks[c].Length;
+                moved.Add(b);
+            }
+            int at = i + 1 + full;
+            if (at == pages.Count) AddPage();
+            Freeze(pages[at]);
+            PasteAt(pages[at], 0, chunks[^1], null);
+            var dst = pages[at];
+            if (dst.IsHandleCreated) dst.ClearUndo();
+            moved.Add(src); moved.Add(dst);
+        }
+        finally { batch = was; }
+        return full;
+    }
+
+    // 쪽 사이로 글을 옮기는 동안은 글이 오가는(그리고 지금 화면에 보이는) 쪽의 그리기를 잠깐 끈다. 옮길 때마다 선택 · 스크롤이 RichEdit를 다시 그리게 해서 엔터 한 번에 100ms 넘게 걸렸다.
+    private const int WM_SETREDRAW = 0x000B;
+    private readonly HashSet<PageLockTextBox> frozen = new();
+
+    private void Freeze(PageLockTextBox p)
+    {
+        if (!p.IsHandleCreated || !p.Visible || !frozen.Add(p)) return; // 창이 없는 쪽은 글만 바뀌니 그대로 둔다
+        SendMessage(p.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private void ThawAll()
+    {
+        foreach (var p in frozen) if (!p.IsDisposed && p.IsHandleCreated) { SendMessage(p.Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero); p.Invalidate(); }
+        frozen.Clear();
+    }
+
     /// <summary>i쪽의 k번째 글자부터 끝까지를 i+1쪽 맨 앞으로 옮긴다(없으면 쪽을 만든다).</summary>
     private void MoveTail(int i, int k)
     {
         var src = pages[i];
         if (i + 1 == pages.Count) AddPage();
         var dst = pages[i + 1];
+        Freeze(src); Freeze(dst);
         string tail = src.CachedText.Substring(k);
         string? tailRtf = CutRange(src, k, src.CachedLength - k);
         PasteAt(dst, 0, tail, tailRtf);
@@ -741,6 +799,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             int len = LineCount(r) > 1 ? r.GetFirstCharIndexFromLine(1) : r.TextLength;
             if (len <= 0) break;
             if (OverflowOfText(p.CachedText + nt[..len]) >= 0) break; // 첫 줄을 붙이면 넘친다
+            Freeze(p); Freeze(nx);
             string? lineRtf = CutRange(nx, 0, len);
             PasteAt(p, p.CachedLength, nt[..len], lineRtf);
             moved.Add(p); moved.Add(nx);

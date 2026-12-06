@@ -1,4 +1,4 @@
-EpisodeEditor.cs · EpisodeEditor.Writing.cs (Scripts/Editor)
+EpisodeEditor.cs · EpisodeEditor.Writing.cs (Scripts/Novel)
 
 회차 전용 편집기예요. 뷰어(MainForm)와 코드를 나누지 않는 독립 화면이라, epub · PDF · 만화 · 낭독 · 쪽 넘김 같은 읽기 코드가 하나도 들어 있지 않아요.
 작품 화면의 문서 칸(NovelWorkspace.cs의 DocPane)이 회차(txt)를 열 때, 설정 NewEpisodeEditor가 켜져 있으면 이 화면을 쓰고, 꺼져 있으면(기본) 예전처럼 뷰어의 글쓰기 모양으로 열어요.
