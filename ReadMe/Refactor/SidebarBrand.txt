@@ -1,8 +1,8 @@
 SidebarBrand.cs (205줄)
 
 왼쪽 옆 막대에 쓰는 두 부품이 들어 있어요.
-SidebarBrand는 옆 막대 맨 위의 로고 줄이에요: [앱 아이콘] Cafeum(필기체)과 부제, 아래에 접기 버튼(‹ / ›). 로고를 누르면 BrandClicked(작품 목록으로)이고, 접기 버튼을 누르면 CollapseClicked예요. 좁게 접혀 있으면 아이콘과 펼치기 버튼만 그려요. 필기체 글꼴(Segoe Script, 없으면 기본 글꼴 굵게)은 TitleFont가 정해요.
-SidebarNavItem은 옆 막대의 메뉴 한 줄이에요: [아이콘] 글자. 고른 줄은 옅은 바탕이고, 접혀 있으면 아이콘만 보이며 글자는 툴팁으로 보여 줘요.
+SidebarBrand는 옆 막대 맨 위의 로고 줄이에요: [앱 아이콘] Cafeum(필기체)과 부제, 아래에 접기 버튼(‹ / ›). 로고를 누르면 BrandClicked(내 서재에서는 검색칸을 비우고 목록을 다시 읽는다)이고, 접기 버튼을 누르면 CollapseClicked예요. 좁게 접혀 있으면 아이콘과 펼치기 버튼만 그려요. 필기체 글꼴(Segoe Script, 없으면 기본 글꼴 굵게)은 TitleFont가 정해요.
+SidebarNavItem은 옆 막대의 메뉴 한 줄이에요: [아이콘] 글자. 고른 줄은 옅은 바탕이고, 접혀 있으면 아이콘만 보이며 글자는 툴팁으로 보여 줘요. 아이콘은 글꼴 글리프이거나, IconDraw를 주면 그 함수로 직접 그려요(도서관 줄의 신전 모양). ShowPlus를 켜면 오른쪽 끝에 [+] 단추가 생겨요(접혀 있으면 안 보여요): [+]를 누르면 PlusClicked만 일어나고 줄 전체의 Click은 일어나지 않아요(내 서재의 [메모 목록] 줄이 이 [+]로 목록 창을 열지 않고 새 메모를 바로 만들어요).
 
 1	도구함
 3	네임스페이스
@@ -19,11 +19,18 @@ SidebarNavItem은 옆 막대의 메뉴 한 줄이에요: [아이콘] 글자. 고
 109	SidebarBrand 클래스 끝
 111~112	SidebarNavItem 설명과 클래스 선언
 113	클래스 몸통의 시작
-114~120	필드: 아이콘 글자, 색, 마우스 올림, 고름, 접힘, 툴팁
+114	필드: 아이콘 글자(glyph)
+115~117	IconDraw: 글꼴 글리프 대신 직접 그리는 아이콘(자리 · 색 · 화면 배율을 받는다). 있으면 이것을 쓴다
+118~120	필드: 팔레트, 마우스 올림 · 고름 · 접힘, 툴팁
 122~130	생성자
 132~135	Selected, Collapsed
 137~138	SetPalette, S
-140~146	ShowPlus: 오른쪽 끝에 [+] 단추를 둘지(접혀 있으면 보이지 않는다). 눌렀을 때는 PlusClicked만 일어나고 줄 전체의 Click은 일어나지 않는다. (함께: PlusClicked · plusPressed · PlusRect · PlusHit)
-148~164	OnMouseEnter, OnMouseLeave, Dispose
-166~204	OnPaint: 고른 줄·올린 줄 배경, 아이콘과 글자 그리기
+140~142	ShowPlus: 오른쪽 끝에 [+] 단추를 둘지(접혀 있으면 보이지 않는다)
+143	PlusClicked: [+]를 눌렀다(줄 전체의 Click은 일어나지 않는다)
+144~146	[+] 상태(켜짐 · 올림 · 눌림)와 [+]의 자리(PlusRect), 마우스가 [+] 위인지(PlusHit)
+148~149	OnMouseEnter, OnMouseLeave: 올리고 뗄 때 줄과 [+]의 강조
+150~155	OnMouseMove: [+] 위에 올렸는지 가려 강조
+156~163	OnMouseDown · OnClick · OnMouseClick · OnMouseUp: [+]를 누른 것은 줄을 누른 것으로 치지 않고 PlusClicked만 알린다
+164	Dispose: 툴팁 정리
+166~204	OnPaint: 고른 줄 · 올린 줄 배경, 아이콘(IconDraw가 있으면 그것, 없으면 글리프)과 글자, ShowPlus면 오른쪽 끝의 [+] 단추를 그린다(접혀 있으면 아이콘만)
 205	SidebarNavItem 클래스 끝
