@@ -8,13 +8,16 @@ WordPair는 사전의 한 줄이고, QuickCorrect.IsBoundary는 낱말이 끝났
 1	네임스페이스
 3~8	WordPair: 사전 한 줄(틀린 말, 맞는 말)
 10~11	QuickCorrect 설명과 클래스 선언
+12	클래스 몸통의 시작
 13~14	IsBoundary: 낱말이 끝나는 글자인지
 15	QuickCorrect 클래스 끝
 17~18	PairEditDialog 설명과 클래스 선언(사전 한 줄 넣고 고치는 창)
+19	클래스 몸통의 시작
 20~22	입력칸과 FromText, ToText
 24~64	생성자: 입력칸과 버튼, 틀린 말이 비었거나 띄어쓰기가 있으면 안내
 65	PairEditDialog 클래스 끝
 68~72	QuickCorrectDialog 설명과 클래스 선언
+73	클래스 몸통의 시작
 74~75	필드: 설정, 강조색
 77~100	생성자: 탭 세 개와 [닫기] 만들기
 102~277	BuildDictTab: 사전 탭(검색칸, 목록, 추가·고치기·지우기·위아래·불러오기·저장 버튼, 비었을 때 안내)

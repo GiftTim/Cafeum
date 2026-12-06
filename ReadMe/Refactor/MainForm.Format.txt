@@ -6,6 +6,7 @@ MainForm.Format.cs (209줄, MainForm의 일부)
 
 1	이름 칸
 3~4	설명과 partial class 선언
+5	클래스 몸통의 시작
 6	wordWrapMenuItem: 자동 줄바꿈 메뉴 항목
 8~22	BuildFormatMenu: 서식 메뉴(자동 줄바꿈, 글꼴…) 만들기. 페이지 방식에서는 줄바꿈을 항상 켜 두고 바꿀 수 없게 함
 24~30	ToggleWordWrap: 줄바꿈 켜고 끄기(열린 파일이 있으면 그 파일에만 기억)
@@ -22,3 +23,4 @@ MainForm.Format.cs (209줄, MainForm의 일부)
 116~149	AskCustomFontSize: 보기 > 글자 크기 > 사용자 지정(8~48pt 직접 입력)
 151~184	AskCustomImagePercent: 보기 > 보기 모드 > 사용자 지정(원본 대비 10~500% 직접 입력)
 186~208	ChooseFont: 글꼴 대화상자(설정창과 같은 설정값 사용)
+209	클래스 끝

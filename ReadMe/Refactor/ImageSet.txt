@@ -6,6 +6,7 @@ ImageSet.cs (181줄)
 3	네임스페이스
 5~18	IImageSet: 개수, 이름, 바이트 읽기, 한 번에 불러오기
 20~21	설명과 ZipImageSet 선언
+22	클래스 몸통의 시작
 23~24	필드: zip, 항목들
 26~33	생성자: 이미지만 골라 자연순 정렬
 35~38	Count, Name, LoadRawBytes
@@ -15,6 +16,7 @@ ImageSet.cs (181줄)
 61~66	IsImageExtension: 그림 확장자인지('._' 가짜 항목 제외)
 67	ZipImageSet 끝
 69~74	설명과 NestedZipImageSet 선언
+75	클래스 몸통의 시작
 76~78	필드와 합계 한도
 80~87	생성자 설명과 선언(진행률, 취소)
 88~127	생성자 본문: 안쪽 zip을 메모리에 올려 이어진 목록 만들기, 실패하면 정리
@@ -23,6 +25,7 @@ ImageSet.cs (181줄)
 141~148	LooksNested: 이미지 없이 .zip만 있는 묶음인지
 149	NestedZipImageSet 끝
 151~152	설명과 FolderImageSet 선언
+153	클래스 몸통의 시작
 154~156	필드와 생성자
 158~165	FromDirectory: 폴더의 이미지를 자연순으로
 167~168	IndexOfPath

@@ -1,20 +1,23 @@
-Updater.cs 
-
+Updater.cs (181줄)
 GitHub 릴리스에서 새 버전을 찾아 내려받고 설치하는 파일이에요.
 사용자가 업데이트 메뉴를 눌렀을 때만 동작해요. 최신 릴리스의 버전을 지금 버전과 비교해서 새 버전이면 설치 프로그램(Setup.exe)을 임시 폴더에 받고, SHA-256을 확인한 뒤 조용히 설치하고 앱을 닫아요.
 받는 주소는 코드에 정해 둔 저장소의 github.com(https)만 쓰고, 프로그램을 켤 때 임시 폴더에 남은 옛 설치 파일도 지워요.
 
 1~6	도구함
 8~14	설명과 클래스 선언
+15	클래스 몸통의 시작
 16~19	RepoSlug(업데이트 받을 저장소), busy 깃발
 21~34	CleanupOldInstallers: 옛 설치 파일 청소. 
-36~39 	버전을 항상 네 자리로 맞춰 비교(Normalize, Current)
+36~39	Normalize: 1.1.9와 1.1.9.0이 다르게 비교되지 않도록 항상 네 자리로 맞춘다. (함께: Current)
 41~49	인터넷 연결 도구(HttpClient)
-51~56 	Release 정보에 Sha256 추가, IsGitHubUrl(주소 검증)
+51~56	Release: GitHub이 알려 주는 설치 파일의 SHA-256(16진수). 응답에 없으면 null. (함께: IsGitHubUrl)
 58~90	CheckAsync: 확인 → 가져오기 → 새 버전 안내 → 설치 진행
 92	Format: 버전을 보기 좋게
 94~115	FetchLatestAsync: GitHub에 최신 릴리스 묻기.
 117~180	DownloadAndInstallAsync: 내려받고 설치
+181	클래스 끝
+36~39 	버전을 항상 네 자리로 맞춰 비교(Normalize, Current)
+51~56 	Release 정보에 Sha256 추가, IsGitHubUrl(주소 검증)
 └ 119		파일 이름만 쓰기(GetFileName)
 └ 120~130	진행창
 └ 133~148	내려받기

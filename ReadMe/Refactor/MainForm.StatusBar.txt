@@ -6,8 +6,10 @@ txt를 보고 있을 때만 나타나요. TextBox에는 커서 이동 알림이 
 
 1	이름 칸
 3~7	설명과 partial class 선언
+8	클래스 몸통의 시작
 9~13	상태 칸 부품, 갱신 타이머(0.2초), 마지막으로 센 위치·배율·글자 수
 15~23	InitStatusSegments: 상태 칸을 상태 줄에 붙이고 타이머 시작
 25~71	RefreshStatusSegments: 줄·열·배율·글자 수를 다시 세서 칸에 채우기(바뀌었을 때만)
 73~74	SyncStatusPadding: 칸 폭만큼 왼쪽 안내 글이 밑으로 안 들어가게 여백 두기
 76~156	StatusSegments: 칸 사이를 세로선으로 나눈 직접 그리는 부품
+157	클래스 끝
