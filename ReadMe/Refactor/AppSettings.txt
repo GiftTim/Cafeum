@@ -1,0 +1,112 @@
+AppSettings.cs (319줄)
+
+앱 전체의 설정을 담는 상자예요.
+테마, 글꼴, 여백, 낭독, 읽기 방식, 도구 막대 순서, 글쓰기 목표, 배경음악, 위젯 자리, 서식줄처럼 설정창에서 고르는 값을 칸으로 나열하고, 설정 파일(settings.json)에서 읽고 쓰는 일과 데이터 폴더의 위치를 정해요.
+계산이나 화면은 없고 설정 값을 보관하는 일만 해요. 파일이 없거나 읽을 수 없으면 기본값으로 시작해요.
+
+1~5	도구함 · 네임스페이스
+7~9	EdgeFileAction 설명과 선언(책 끝에서 할 일 선택지)
+10~17	선택지: 아무것도 안 함 · 무엇을 할지 물어봄 · 같은 폴더의 반대쪽 끝 파일로 돌아감 · 다음(이전) 폴더로 넘어감
+18	EdgeFileAction 끝
+20~22	NovelReadingMode 설명과 선언(소설을 열 때의 읽기 방식. 설정창의 콤보 상자 순서와 같다)
+23~28	선택지: 전체 글을 이어서 스크롤 · 화면 한 장씩 화살표로 넘김 · 화면 한 장씩 왼쪽 · 오른쪽을 눌러 넘김
+29	NovelReadingMode 끝
+31~35	AppSettings 설명과 클래스 선언(화면 · 낭독 설정. %LOCALAPPDATA%\Cafeum\settings.json에 저장하고, 파일이 깨졌거나 없어도 앱이 멈추지 않게 읽기 · 쓰기 실패는 조용히 기본값으로)
+36	클래스 몸통의 시작
+37~39	필드 · 속성: Theme · FontFamily · FontSize
+40~41	SideMargin: txt: 본문 좌우 안쪽 여백 / epub: 페이지 좌우 여백(px). 예전 epub 고정값(32)과 같게 시작한다.
+42~43	VerticalMargin: 본문 상하 여백(px). txt·epub 공용.
+44~45	ImageSideMargin: 만화(이미지) 좌우 여백(px). 그림은 이 여백을 뺀 안쪽 영역에 맞춰 보인다.
+46~47	ImageVerticalMargin: 만화(이미지) 상하 여백(px).
+48~49	EpubMarginTop: epub 읽기 서식창의 [상][하][좌][우] 여백(px). 비어 있으면 위의 상하(VerticalMargin) · 좌우(SideMargin) 값을 쓴다.
+50~52	필드 · 속성: EpubMarginBottom · EpubMarginLeft · EpubMarginRight
+53~54	ImageMarginTop: 만화 읽기 서식창의 [상][하][좌][우] 여백(px). 비어 있으면 ImageVerticalMargin · ImageSideMargin을 쓴다.
+55~57	필드 · 속성: ImageMarginBottom · ImageMarginLeft · ImageMarginRight
+58~59	LineHeight: 소설 본문 줄 간격(글자 크기 대비 %). txt·epub 공용.
+60~61	ParagraphSpacing: txt 문단(줄) 사이 추가 간격(px). 빈 줄로 문단을 나누지 않은 글을 읽기 편하게.
+62~63	TxtAutoBreak: 읽는 txt를 문장이 끝날 때마다 줄을 바꿔서 보여줄지(글 파일은 그대로).
+64~65	Paper: 편집 용지의 새 문서 기본값(null = 용지 없이 창 폭에 맞춤).
+66~68	BgmPlaylist: 재생목록(곡 파일의 경로들).
+69~70	BgmMode (필드 · 속성)
+71~72	BgmVolume: 소리(0~100).
+73~74	BgmAutoStart: 카페움을 켜면 재생목록을 자동으로 튼다.
+75~76	BgmLastIndex: 마지막으로 듣던 곡의 자리(다음에 켤 때 이어서 시작).
+77~78	BgmLastTrack: 마지막으로 듣던 곡의 파일 경로(목록 순서가 바뀌어도 그 곡부터 이어 듣게).
+80~81	ShowFormatBar: 탭 밑 서식창(편집 용지 · 글꼴 · 크기 · 줄 간격 · 정렬 …)을 글(txt · epub)에서 보일지.
+82~83	TtsRate: SAPI 낭독 속도(-10 ~ 10).
+84~85	SlideshowSeconds: 만화 자동 넘김(슬라이드쇼) 간격(초).
+86~87	필드 · 속성: TtsVoice · PdfDarkMode
+88~89	LoopAnimations: 움직이는 그림(gif·webp)을 끝없이 반복할지. 끄면 한 번만 재생하고 마지막 장면에서 멈춘다.
+90~91	ImagePageTouch: 만화(이미지)를 열 때의 읽기 방식. false = 페이지(화살표로 넘기기), true = 페이지 터치(화면 반쪽 탭으로 넘기기).
+92~93	ImageDoublePage: 만화 보기 방식. false = 한쪽 보기(한 번에 한 장), true = 두쪽 보기(연속한 두 장을 나란히, 읽는 방향에 따라 좌우 순서가 정해진다).
+94~95	EpubDoublePage: epub 페이지 방식에서 한 화면에 두 쪽(2단)으로 보기. 기본은 한쪽.
+96~98	NovelReadingMode: 소설(txt · epub)을 열 때의 읽기 방식. 예전 기본 동작(스크롤)과 같게 시작한다.
+99~101	EdgeFileAction: 폴더의 마지막 파일 끝(첫 파일 앞)에서 더 넘기려 할 때의 동작. 만화 zip · 소설 페이지 방식에 적용된다.
+103~104	TxtWordWrap: txt 본문의 자동 줄바꿈(서식 메뉴). 페이지 방식에서는 이 값과 상관없이 항상 켜진다.
+106~109	TxtSplitMode: txt를 챕터로 나누는 방식. 기본(자동)은 예전 동작과 같다.
+110~111	TxtHeadingPresets: 제목으로 인식할 형식(TxtSplitOptions.Presets의 키). 기본은 "N화"만.
+112~113	TxtHeadingCustomRegex: 제목 줄을 직접 정하는 정규식(줄 하나에 적용). 비우면 쓰지 않는다.
+114~115	TxtChunkSize: 한 챕터의 목표 글자 수(자동 · 글자 수 방식에서 큰 구간을 자를 때).
+117~119	NavBarEnabled: 읽기 화면 아래 탐색 막대(파일 · 챕터 · 위치 막대)를 쓸지.
+120~122	NavBarPinned: 탐색 막대를 늘 보이게(고정) 할지. 아니면 마우스를 화면 아래쪽에 가져갈 때만 떠오른다. 보기 > 탐색을 켤 때마다 고정된 채로 시작한다(MainForm.Nav.cs).
+124~125	ToolbarLayoutVersion: 서식창 · 머리 막대 설정(ToolbarLeft · ToolbarHidden)이 어느 배치 기준으로 저장됐는지. 항목이 바뀌면 MigrateToolbar가 옛 설정을 새 배치에 맞춘다.
+126	ToolbarLayoutCurrent (필드 · 속성)
+128~129	ToolbarHidden: 읽기 화면 위쪽 머리 막대에서 뺀 버튼의 키(MainForm.ToolbarCatalog). 비어 있으면 전부 보인다.
+130~131	ToolbarOrder: 머리 막대 오른쪽 묶음의 순서(왼쪽 → 오른쪽 키). 비어 있으면 기본 순서(MainForm.ToolbarRightDefault).
+132~133	ToolbarLeft: 오른쪽 묶음에서 왼쪽(이전 파일 옆, 책 이름 앞)으로 옮겨 둔 키들. 왼쪽 → 오른쪽 순서. 구분선도 옮길 수 있다.
+134~135	ToolbarRead: epub · 만화용 읽기 전용 서식창 항목의 순서(MainForm.ToolbarReadDefault). 비어 있으면 기본 순서.
+136~137	ToolbarRef: 참고 파일 서식창 항목의 순서(MainForm.RefBarDefault). 비어 있으면 기본 순서.
+138~139	ToolbarRefHidden: 참고 파일 서식창에서 뺀 항목의 키. 비어 있으면 전부 보인다(문서 종류에 안 맞는 버튼은 늘 감춘다).
+141~143	LastVault: 마지막으로 연 볼트 폴더(3.0). [볼트 열기]의 폴더 선택 창이 여기서 시작한다.
+145~146	VaultSort: 볼트 왼쪽 패널의 정렬(name, name-desc, modified, modified-asc). 폴더는 늘 파일 앞에 온다.
+148~150	RailOrder: 아이콘 막대 항목 순서(WorkspaceRail.Catalog의 키, "spacer" 뒤는 아래쪽 묶음). 비어 있으면 기본 순서.
+151~152	SpecialChars: 특수문자 위젯에 직접 더한 문자들("문자<탭>설명").
+153~154	SpecialCharSize: 특수문자 위젯의 크기: 0 작게 · 1 중간 · 2 크게.
+155	WidgetOverlayOpacity (필드 · 속성)
+156~157	ClockZoneId: 시계 위젯의 시계 위치: Windows 시간대 아이디와 위젯에 보일 도시 이름(기본 서울).
+158	ClockCity (필드 · 속성)
+159~160	ClockRightGap: 시계 · 특수문자 위젯을 마지막으로 놓은 자리: 창 오른쪽 끝에서 얼마나 떨어졌는지(RightGap)와 위에서 얼마나 내려왔는지(Top). -1이면 아직 옮긴 적이 없다(기본 자리).
+161~163	필드 · 속성: ClockTop · SpecialRightGap · SpecialTop
+164~165	NameKorean: 맞춤법 검사기 위젯을 마지막으로 놓은 자리(위와 같은 기준).
+166~176	필드 · 속성: NameKSurname · NameKGender · NameKStart · NameMin · NameMax · NameStart · NameCount · NameRightGap 외 3개
+177~178	RailHidden: 아이콘 막대에서 숨긴 항목들. 볼트 파일은 처음엔 숨겨 둔다.
+179~180	RailOn: 처음엔 사이드바에 없는 위젯(특수문자 등)을 [위젯 모음]에서 "사이드바에 넣기"로 켠 것들.
+182~184	Typewriter: 타입라이터: 글을 쓰고 있는 줄이 늘 화면 가운데에 오도록 부드럽게 스크롤한다.
+185~186	TypewriterDim: 타입라이터를 켰을 때 쓰는 문단 밖 화면을 흐리게 할지(끄면 커서 줄 띠만 남는다).
+187~188	QuickQuotes: 빠른 따옴표: 따옴표를 치면 한 쌍이 만들어지고, 따옴표 앞에서 Enter를 치면 따옴표를 넘어 다음 줄로 간다.
+190~192	DictWindow: 사전 창을 마지막으로 닫을 때의 "x,y,너비,높이,접힘(0/1),탭". 비어 있으면 처음 자리.
+194~196	WriterGoalChars: 한 회차의 목표 글자 수.
+198~199	AutoSaveIdleSeconds: 글을 고치다가 아무것도 안 치고 이 초가 지나면 자동 저장(기본 10초).
+200~201	AutoSaveMaxSeconds: 계속 치고 있어도 이 초마다는 자동 저장(기본 60초 = 1분).
+203~205	QuickCorrect: 빠른 교정 사용자 사전: 틀린 말 → 맞는 말(띄어쓰기 · 엔터를 칠 때 바로 앞 낱말을 바꾼다).
+206~207	AutoCommands: 입력 자동 명령 사용자 사전: 입력할 말 → 바뀔 말(치는 순간 바뀐다).
+208~209	DefaultPara: 환경설정 > 보기 > 문단 서식 기본값(파일에 따로 정한 게 없을 때 쓴다).
+210~212	GoalUnit: 분량 계산 단위: 0 글자 수 · 1 단어 수 · 2 문장 수 · 3 용량(바이트).
+213~215	필드 · 속성: GoalExcludeSpaces · GoalExcludePunct · GoalExcludeSpecial
+216~217	GoalBarLength: 글자 수 위젯 진행 막대의 길이: 0 짧게 · 1 보통 · 2 길게 · 3 없음(막대 없이 "현재 / 목표"만).
+218~219	ListCountWithSpaces: 소설 메인 · 파일 트리 목록의 글자 수에 공백을 넣을지(기본: 공백 제외).
+220	AutoEllipsis (필드 · 속성)
+221~222	AutoEllipsisDots: 말줄임표를 …(한 글자) 대신 가운뎃점 여섯 개(······)로.
+223~229	필드 · 속성: AutoDash · AutoQuotes · AutoOrdinal · AutoBrackets · AutoBullet · AutoNumber · AutoDate
+230~231	WriterGoalWidget: 글자 수 위젯을 글쓰기 화면 오른쪽 아래에 띄울지(상태 줄의 글자 수 칸을 누르면 다시 켜진다).
+232~233	WriterGoalWithSpaces: 목표를 공백 포함 글자 수로 셀지(끄면 공백 제외).
+234~235	EpisodeFormatBar: 회차 전용 편집기에 서식줄(글꼴 · 크기 · 정렬 …)을 붙여 둘지(위젯 모음의 [서식줄 추가]).
+236~237	EpisodePageCols: 쪽 나눠 쓰기에서 쪽을 가로로 나란히 놓는 수(1~4).
+238~239	EpisodePageBack: 회차 쪽(종이)의 배경색("#RRGGBB"). 비어 있으면 테마 색.
+240~241	EpisodeShowMarks: 조판 부호(쪽 모서리 ㄱ자 표시)를 보일지.
+242~243	EpisodeBarOrder: 서식줄 항목의 순서(키 목록, 구분선은 sep…). 비어 있으면 처음 순서.
+244~245	EpisodeBarHidden: 서식줄에서 뺀(체크를 푼) 항목의 키.
+246~247	EpisodeBarColors: 서식줄 [글자색] 단추가 보여 주는 색 목록("#RRGGBB"). 비어 있으면 처음 색들.
+249~250	Bookmarks: 볼트(폴더 경로)별 북마크한 파일들.
+252~253	LibraryTheme: 서재만의 색 테마 이름. null이면 읽기 화면 테마를 그대로 따른다.
+254~255	LibraryFontSize: 서재 목록·폴더 트리의 글자 크기(pt). 열 폭도 이 크기에 맞춰 같은 비율로 늘어난다.
+256~257	SeriesGrouping: 같은 소설의 여러 파일(회차별·형식별)을 머리글 밑에 묶어서 보여줄지.
+258~259	SeriesStartCollapsed: 묶음을 처음부터 접힌 채로 보여줄지(펼쳐서 보던 것만 펼침).
+260~261	SeriesIndent: 묶음 안 책 제목을 머리글보다 안쪽으로 들여쓰는 폭(px, 화면 배율 100% 기준).
+263~267	DataDir: 설정 · 기록 파일을 두는 폴더(%LOCALAPPDATA%\Cafeum). CAFEUM_DATA_DIR 환경 변수가 있으면 그 폴더를 쓴다(설치본의 실제 설정을 건드리지 않고 시험해볼 때). 예전 이름(CafeumOffice) 폴더가 있고 새 폴더가 아직 없으면 한 번 옮겨 온다. 옮기지 못하면(다른 창이 쓰는 중 등) 데이터를 잃지 않게 예전 폴더를 그대로 쓴다.
+269~280	ResolveDataDir: 데이터 폴더를 정한다 — 환경 변수 CAFEUM_DATA_DIR가 있으면 그 폴더, 아니면 %LOCALAPPDATA%\Cafeum. 옛 이름(CafeumOffice) 폴더가 있고 새 폴더가 없으면 한 번 옮겨 오고, 옮기지 못하면 옛 폴더를 그대로 쓴다
+282~288	필드 · 속성: FilePath · JsonOptions
+290~296	Load: 설정 파일이 없거나 깨졌으면(백업에서도 못 살리면) 기본값으로 시작한다. 읽기 · 쓰기 방식은 JsonFile 참고.
+298~316	MigrateToolbar: 서식창 배치가 바뀌었을 때(v1: 네비게이션 아이콘 fnav가 없어지고 기본 구분선 sepF6이 생겼다) 이미 저장해 둔 사용자의 설정을 새 배치에 맞춘다. 순서를 저장한 적이 없는 사용자(ToolbarLeft가 비어 있음)는 새 기본값을 그대로 쓰므로 건드리지 않는다. 몇 번을 불러도 결과가 같다. 저장은 다음에 설정을 저장할 때 같이 된다.
+318	Save: 설정 파일(settings.json)에 저장한다(JsonFile이 안전하게 쓴다)
+319	끝
