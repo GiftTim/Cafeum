@@ -1,10 +1,11 @@
 ================================================================
- Cafeum 프로젝트 설명서 (1.6.6 기준)
+ Cafeum 프로젝트 설명서 (1.7.0 기준)
  - 코딩을 잘 모르는 관리자를 위한 정리 문서 -
 ================================================================
- 대상 버전 : 1.6.6 (Cafeum.csproj <Version>, Cafeum.iss MyAppVersion 둘 다 1.6.6)
+ 대상 버전 : 1.7.0 (Cafeum.csproj <Version>, Cafeum.iss MyAppVersion 둘 다 1.7.0)
  제작자명  : JuneSilver (프로그램 정보에 적힌 회사명)
- 작성일    : 2026-12-05
+ 작성일    : 2026-12-05 (1.6.6 기준으로 씀), 2026-12-06 1.7.0 기준으로 고침
+               (쪽 나눠 쓰기 · 회차 편집기 · 서식줄 · AI 코드 제거 · 폴더 정리 반영)
  작성 근거 : 소스 코드(.cs / .csproj / .iss)와 코드 안 설명 주석, 도움말(HelpForm.cs),
              ReadMe의 "폴더 구조.txt" · "화면 용어와 코드.txt"를 읽고 정리함.
              실제로 앱을 실행해 확인하지는 않았습니다.
@@ -66,11 +67,14 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
   - 사이드 바 항목: 서재로 · 소설 메인으로 · 파일 트리 · 메모 · 위젯 모음 · 사전 · 검색 ·
     뽀모도로 · 글자 수 세기 · 타입라이터 · 빠른 따옴표 · 설정 등
 
-[에피소드 창] 회차 하나를 쓰는 화면 (MainForm)
-  - 글 상자(문서영역), 위에 서식줄, 아래에 상태 줄
+[에피소드 창] 회차 하나를 쓰는 화면 (EpisodeEditor — 작품 폴더 안의 txt를 열면 늘 이 화면)
+  - 맨 위에 회차 머리(번호 · 제목 · 유형 · 상태 · 상세 정보)가 종이 한 장으로 있고, 그 아래로
+    쪽(종이)들이 틈을 두고 쌓여요. 쪽을 1~4개 가로로 나란히 놓고 그 위에서 바로 쓸 수도 있어요
+    (쪽 보기: 폭 맞춤 · 쪽 맞춤). 쪽마다 글 상자가 따로 있고, 쪽을 이은 글이 곧 파일이에요(PagedEditor)
   - txt는 메모장처럼 바로 쓰고, 잠깐 쉬면 알아서 저장(원래 인코딩 유지)
-  - 글자 서식(진하게 · 기울임 · 색 등), 문단 서식, 용지 설정
-  - 빠른 교정(흔한 띄어쓰기 · 말줄임표 등 한 번에 정리), 입력 중 자동 교정
+  - 글자 서식(진하게 · 기울임 · 밑줄 · 취소선 · 글자색), 문단 서식, 용지 설정, 켜면 위에 붙는 서식줄
+  - 빠른 따옴표, 타입라이터. (빠른 교정 · 입력 중 자동 교정 · 찾기 · 바꾸기 · 낭독은 뷰어에만 있고
+    이 화면에는 아직 없어요)
   - 글 위에 떠 있는 위젯: 글자 수(목표 분량) · 시계 · 특수문자 · 맞춤법 검사 ·
     뽀모도로 · 이름 생성기(한국어 · 판타지) · 타입라이터(쓰는 줄 강조)
   - 사전 창: 국어 · 한영 · 영한 사전과 단어장(따로 떠 있는 작은 창)
@@ -144,7 +148,7 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
   Cafeum.iss          설치 프로그램 제작 스크립트
   Data\               한글이름DB.xlsx (앱 안에 묶임)
   Img\Used\           앱에서 쓰는 아이콘 · 그림 / Img\Unused\ 는 안 쓰는 그림
-  Install\            완성된 설치 파일 (Cafeum-Setup-1.6.6.exe)
+  Install\            완성된 설치 파일 (Cafeum-Setup-1.7.0.exe)
   ReadMe\             이 문서와 다른 설명 문서들
   한국인_이름_DB.xlsx  맨 위에 따로 있는 엑셀 파일. csproj는 Data\한글이름DB.xlsx 를 씀.
                       쓰이지 않는 사본으로 보임 [추측]
@@ -171,13 +175,14 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
 [Scripts\Novel]  작품 · 회차
   NovelHome(메인 창), NovelWorkspace(작업 화면), EpisodePanel(파일 트리 + 소설 메인 창, 가장 큰 파일),
   NovelStore(작품 · 회차 저장 규칙), NovelFiles(작품 폴더 숨김 파일 이름),
-  PageLockTextBox(글 상자), HeadingEditor(위키 본문 편집기), PlotCanvas,
+  EpisodeEditor(에피소드 창: 회차를 쓰는 화면), PagedEditor(쪽을 쌓은 글 칸), PageLockTextBox(쪽 하나의 글 상자),
+  WriterHeader(회차 머리), EpisodeFormatBar(서식줄), CharGoalWidget(글자 수), HeadingEditor(위키 본문 편집기), PlotCanvas,
   GoalSettings, QuickFix, QuickCorrect, PaperSetup, ParagraphDialog, EpisodeProps,
   NovelInfoDialog, NovelDeleteDialog, 그 밖의 작은 부품
 
-[Scripts\Reader] 에피소드 창(MainForm)과 읽기 기능
-  MainForm.cs, MainForm.Features.cs  (읽기와 글쓰기가 아직 섞여 있음)
-  Writer\  글쓰기: Writer, WriterHost, TxtEdit, QuickFix, Para, Format
+[Scripts\Reader] 참고 자료를 읽는 뷰어(MainForm)와 읽기 기능
+  MainForm.cs, MainForm.Features.cs  (회차 쓰기는 Novel의 EpisodeEditor로 나뉘었지만 뷰어에도 txt를 직접 고치는 글쓰기 코드가 남아 있음)
+  Writer\  글쓰기: Writer, WriterHost, TxtEdit, QuickFix, Para [확인 필요: 아직 쓰이는지 정리가 안 됨]
   Viewer\  읽기: Files, Epub, Images, Pdf, Hwp, Zip, Nav, Edge, Resume, Tts, ReadingMode,
            ReadMargin, ViewSettings, Lock
   Shell\   껍데기: Toolbar, LookBar, RefBar, StatusBar, Keys, Immersive, PlayPopup
@@ -190,7 +195,7 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
 [Scripts\Widget] 위젯 · 메모 · 사전 · 도서관 · 이름 생성기
 [Scripts\Schedule] 스케줄러: ScheduleView
 [Scripts\UI]     공용 아이콘 · 도형 그리기
-[Scripts\Test]   개발용 점검(ShotTest, MenuGuard.Test). Debug 빌드에만 들어감
+[Scripts\Test]   개발용 점검(ShotTest, MenuGuard.Test, EditBench=쪽 나눔 점검). Debug 빌드에만 들어감
 
 [자동 생성 폴더 - 건드릴 필요 없음]
   bin\  obj\   빌드 산출물
@@ -361,11 +366,10 @@ Q. zip 이 열리지 않고 "손상"이라고 나온다
      (c) Cafeum.iss 의 우클릭 등록 줄
      (d) 실제로 여는 코드(Scripts\Reader\Viewer\MainForm.Files.cs 등)
  - 원고를 저장하는 코드는 File.WriteAllText 대신 SafeFile 을, 설정 · 기록 JSON은 JsonFile 을 쓰세요.
- - 남은 정리 과제("폴더 구조.txt" 기준): 공용 도형 도우미 합치기, MainForm에서 읽기와 글쓰기 나누기.
+ - 남은 정리 과제("폴더 구조.txt" 기준): 공용 도형 도우미 합치기, MainForm에 남은 글쓰기 코드 정리(회차 쓰기는 EpisodeEditor로 나뉨).
  - 큰 파일: EpisodePanel.cs(약 170KB, 3천 줄), NovelWorkspace.cs, PlotCanvas.cs. 고칠 때 범위를 좁혀서.
- - 버전 관리: 소스 폴더에 .git 이 보이지 않습니다. GitHub 저장소 GiftTim/Cafeum 은
-   릴리스(자동 업데이트)용으로 쓰입니다. 소스도 그 저장소에 올라가 있는지는 [확인 필요].
-   수정 전에 폴더 전체를 복사해 백업하는 것을 권장합니다.
+ - 버전 관리: 소스 폴더에 .git 이 있고 GitHub 저장소 GiftTim/Cafeum 에 소스가 올라가요(main 브랜치).
+   같은 저장소의 릴리스는 자동 업데이트용이에요. 커밋만으로는 설치본이 바뀌지 않아요.
  - 설치 파일에 코드 서명이 없어서 "알 수 없는 게시자"(SmartScreen) 경고가 뜰 수 있습니다
    [추측: .iss에 서명 설정이 없음. 별도로 서명하는지는 확인 안 함].
 

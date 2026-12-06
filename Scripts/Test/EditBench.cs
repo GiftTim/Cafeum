@@ -9,7 +9,8 @@ namespace Cafeum;
 static partial class Program
 {
     /// <summary>개발용 쪽 나눔 점검: 회차 편집기를 띄워 글자 · 엔터 · 붙여넣기를 자동으로 넣고, 걸린 시간과 붙여넣은 글이 정확한지 · 최종 쪽 나눔 서명을 파일로 남긴다.
-    /// CAFEUM_BENCH=결과 파일 경로. 줄이는 환경 변수: CAFEUM_BENCH_SIZE=글자 수(문서 하나만), CAFEUM_BENCH_PASTE_ONLY / _ENTER_ONLY / _NOPASTE=1, CAFEUM_BENCH_SHOT=그림 폴더(엔터 뒤 화면 저장).
+    /// CAFEUM_BENCH=결과 파일 경로. 줄이는 환경 변수: CAFEUM_BENCH_SIZE=글자 수(문서 하나만), CAFEUM_BENCH_PASTE_ONLY / _ENTER_ONLY / _NOPASTE / _ONLYEND=1(붙여넣기만 · 엔터만 · 붙여넣기 빼고 · 맨 끝만),
+    /// CAFEUM_BENCH_JUMP=1(앞에서 글을 친 직후 중간 · 끝으로 이동하는 시간), CAFEUM_BENCH_SHOT=그림 폴더(엔터 뒤 화면 저장).
     /// 진짜 설정 · 글을 건드리지 않게 임시 데이터 폴더에서만 돈다.</summary>
     private static void EditBench(string outFile)
     {

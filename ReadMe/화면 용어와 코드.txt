@@ -1,49 +1,52 @@
 화면 용어와 코드
 
-사용자(개발자)와 정한 화면 이름이 코드의 어느 클래스에 해당하는지 정리한 표예요. 줄 번호는 2026-11-23 기준이고, 코드가 바뀌면 어긋날 수 있어요(자세한 줄 설명은 ReadMe/Refactor의 파일별 문서를 보세요).
+사용자(개발자)와 정한 화면 이름이 코드의 어느 클래스에 해당하는지 정리한 표예요. 줄 번호는 2026-12-06 기준(v1.7.0 + 그 뒤 쪽 나눔 개선)이고, 코드가 바뀌면 어긋날 수 있어요(자세한 줄 설명은 ReadMe/Refactor의 파일별 문서를 보세요).
 앱의 본체 창은 VaultForm 하나이고, 그 안에서 화면이 둘로 갈려요: 처음 화면(NovelHome)과 작품 안의 작업 화면(NovelWorkspace). 작업 화면 안의 칸(DocPane)이 문서를 담는 자리라서, 회차, 위키, 대분류, 분류, 작품 화면이 모두 같은 칸에 갈아 끼워져요.
 
 ─────────────────────────────────────────────
 1. 메인 창 — 앱을 켜면 처음 나오는 화면
 ─────────────────────────────────────────────
-· 화면: NovelHome  (Scripts/Novel/NovelHome.cs:12)  — 내 서재, 작품 카드(NovelCard :376), 작품 만들기.
+· 화면: NovelHome  (Scripts/Novel/NovelHome.cs:12)  — 내 서재, 작품 카드(NovelCard :446), 작품 만들기.
 · 왼쪽 옆 막대: VaultSidebar  (Scripts/Window/VaultSidebar.cs:12)  — 볼트 파일 트리, 내 서재.
-· 담는 창: VaultForm  (Scripts/Window/VaultForm.cs:9)  — homeMode가 true일 때. ShowHome()(:229)이 이 화면으로 돌아와요.
+· 담는 창: VaultForm  (Scripts/Window/VaultForm.cs:9)  — homeMode가 true일 때. ShowHome()(:247)이 이 화면으로 돌아와요.
 
 ─────────────────────────────────────────────
 2. 소설 메인 창 — 내 서재에서 소설을 골라 나오는 화면
 ─────────────────────────────────────────────
-· 화면: NovelOverview  (Scripts/Novel/EpisodePanel.cs:1934)  — "작품 화면". 제목, 소개, 태그, 표지, [에피소드 · 위키 · 메모 · 참고] 탭, 회차 목록.
-  탭 안에 들어 있는 것: 회차 목록(EpisodeList :1348), 위키 보기(WikiSimpleView, WikiMindMapView, WikiViewBar), 메모(MemoView), 참고 자료(RefList :2806).
-· 들어가는 길: VaultForm.EnterNovel()(:241)이 workspace(NovelWorkspace)를 보이게 하고, 문서 칸이 비어 있으면 NovelOverview를 보여 줘요. 작품에 들어오면 늘 여기서 시작해요.
-· 틀: 이 화면도 NovelWorkspace 안의 문서 칸(DocPane) 하나 속에 떠요(DocPane.ShowOverview, NovelWorkspace.cs:1493, 만들기 :1498).
+· 화면: NovelOverview  (Scripts/Novel/EpisodePanel.cs:1920)  — "작품 화면". 제목, 소개, 태그, 표지, [에피소드 · 위키 · 메모 · 참고] 탭, 회차 목록.
+  탭 안에 들어 있는 것: 회차 목록(EpisodeList :1334), 위키 보기(WikiSimpleView, WikiMindMapView, WikiViewBar), 메모(MemoView), 참고 자료(RefList :2816).
+· 들어가는 길: VaultForm.EnterNovel()(:259)이 workspace(NovelWorkspace)를 보이게 하고, 문서 칸이 비어 있으면 NovelOverview를 보여 줘요. 작품에 들어오면 늘 여기서 시작해요.
+· 틀: 이 화면도 NovelWorkspace 안의 문서 칸(DocPane) 하나 속에 떠요(DocPane.ShowOverview, NovelWorkspace.cs:1677).
 
 ─────────────────────────────────────────────
 3. 에피소드 창 — 소설 메인 창에서 에피소드 → 회차를 눌러 나오는 창
 ─────────────────────────────────────────────
-· 화면: MainForm  (Scripts/Reader/MainForm*.cs · 하위 Writer · Viewer · Shell, 클래스 선언 MainForm.cs:15)  — 회차 하나 = MainForm 하나(TopLevel=false로 칸 안에 박혀요). txt 편집, 낭독, 위젯이 모두 여기 있어요.
-· 담는 칸: DocPane  (Scripts/Novel/NovelWorkspace.cs:1090)의 doc 필드. 칸을 만들 때 new MainForm(path)(:1319쯤).
+· 화면: EpisodeEditor  (Scripts/Novel/EpisodeEditor*.cs, 클래스 선언 EpisodeEditor.cs:15)  — 회차 하나 = EpisodeEditor 하나(TopLevel=false로 칸 안에 박혀요). 작품 폴더 안의 txt를 열면 늘 이 화면이에요(NovelWorkspace.UseEpisodeEditor :1494, 만들기 CreateEpisodeEditor :1498).
+  안에 들어 있는 것: 회차 머리(WriterHeader: 번호 · 제목 · 유형 · 상태 · 상세 정보), 글 칸(PagedEditor — 쪽마다 글 상자), 켜면 붙는 서식줄(EpisodeFormatBar), 글자 수 위젯(CharGoalWidget), 떠 있는 위젯(시계 · 특수문자 · 맞춤법 · 이름), 쪽 보기(한 쪽 · 2~4쪽 나란히).
+· 담는 칸: DocPane  (Scripts/Novel/NovelWorkspace.cs:1223)의 episode 필드.
+· 참고 자료(epub · PDF · 만화 · 참고 txt 등)와 PIP 창은 이 창이 아니라 뷰어 MainForm(Scripts/Reader/MainForm*.cs, 클래스 선언 MainForm.cs:15)이 맡아요. 뷰어는 DocPane의 doc 필드(만들기 CreateDoc :1475)에 담겨요.
 
 ─────────────────────────────────────────────
 4. 문서영역 — 에피소드 창에서 글을 쓰는 곳(글 상자만 뜻함)
 ─────────────────────────────────────────────
-· 글 상자: MainForm 안의 mainEditor  (Scripts/Reader/MainForm.cs:17, 만드는 곳 :167).
-· 종류: PageLockTextBox  (Scripts/Novel/PageLockTextBox.cs:10, RichTextBox) — 스크롤 방식과 페이지 방식(한 번에 일부만 담는 방식)을 둘 다 이 글 상자가 맡아요.
-· 문서영역이 아닌 것: 글 상자를 둘러싼 서식줄(MainForm.LookBar), 상태 줄(MainForm.StatusBar), 글 상자 위에 떠 있는 위젯(글자 수, 시계, 특수문자, 맞춤법), 문서 칸 머리. 이것들은 에피소드 창 안에 있지만 문서영역은 아니에요.
+· 글 칸: EpisodeEditor 안의 editor  (Scripts/Novel/EpisodeEditor.cs:24, 종류 PagedEditor  Scripts/Novel/PagedEditor.cs:16) — 쪽 종이들이 틈을 두고 쌓인 글 칸 전체. 글을 쓰는 곳 전체를 뜻해요.
+· 쪽 하나의 글 상자: PageLockTextBox  (Scripts/Novel/PageLockTextBox.cs:10, RichTextBox) — 쪽마다 하나씩이에요. 쪽을 이은 글이 곧 글 전체이고 쪽 경계는 글자로 남지 않아요(자세한 구조는 ReadMe/Refactor/PagedEditor.txt).
+· 문서영역이 아닌 것: 회차 머리(이름 · 상세 정보 — 맨 위 종이에 있지만 글 상자가 아니에요), 글 상자 위의 서식줄(EpisodeFormatBar), 상태 줄, 글 위에 떠 있는 위젯(글자 수, 시계, 특수문자, 맞춤법, 이름), 문서 칸 머리.
+· 뷰어(MainForm)에서 참고 자료를 볼 때 쓰는 본문 상자는 그 안의 mainEditor (Scripts/Reader/MainForm.cs:17)이고 같은 PageLockTextBox예요.
 · 위키 창의 본문 칸은 위키 창 안의 글 칸이라서(WikiPage), 문서영역이라 부르지 않아요. 에피소드 창에서만 써요.
 
 ─────────────────────────────────────────────
 5. 사이드 바 — 문서영역 왼쪽의 막대
 ─────────────────────────────────────────────
-· 화면: WorkspaceRail  (Scripts/Novel/NovelWorkspace.cs:697)  — 코드 안에서는 "아이콘 막대" 또는 "사이드바"라고 불러요.
-· 항목(Catalog, :700쯤): 서재로 돌아가기, 소설 메인으로, 파일 트리, 메모, 위젯 모음, 사전, 검색 보드, 뽀모도로 타이머, 글자 수 세기, 타입라이터, 빠른 따옴표, (위젯 모음에서 넣는) 특수문자 · 시계 · 맞춤법 검사기, 설정.
+· 화면: WorkspaceRail  (Scripts/Novel/NovelWorkspace.cs:775)  — 코드 안에서는 "아이콘 막대" 또는 "사이드바"라고 불러요.
+· 항목(Catalog, :778쯤): 서재로 돌아가기, 소설 메인으로, 파일 트리, 메모, 위젯 모음, 사전, 검색 보드, 뽀모도로 타이머, 글자 수 세기, 타입라이터, 빠른 따옴표, (위젯 모음에서 넣는) 특수문자 · 시계 · 맞춤법 검사기, 설정.
 
 ─────────────────────────────────────────────
 6. 사이드 창 — 사이드 바에서 펼쳐지는 창
 ─────────────────────────────────────────────
-사이드 바 옆, 문서영역 왼쪽에 뜨는 칸(treeFrame, NovelWorkspace.cs:169)이에요. 아이콘에 따라 안이 바뀌어요.
+사이드 바 옆, 문서영역 왼쪽에 뜨는 칸(treeFrame, NovelWorkspace.cs:174)이에요. 아이콘에 따라 안이 바뀌어요.
 · 파일 트리: EpisodePanel  (Scripts/Novel/EpisodePanel.cs:13)  — 작품 카드, 에피소드, 위키 문서. (NovelTreeView :753)
-· 메모 목록: StickyListPanel  (Scripts/Widget/StickyNote.cs:1032)  — 사이드바 [메모]가 파일 트리 자리에 대신 떠요.
+· 메모 목록: StickyListPanel  (Scripts/Widget/StickyNote.cs:1166)  — 사이드바 [메모]가 파일 트리 자리에 대신 떠요.
 · 위젯 모음: WidgetPanel  (Scripts/Widget/WidgetPanel.cs:10)  — 사이드바 [위젯]이 파일 트리 자리에 대신 떠요.
 · 볼트 파일: VaultSidebar  (Scripts/Window/VaultSidebar.cs:12)  — 사이드바 [볼트 파일]. 메인 창의 왼쪽 옆 막대와 같은 부품이에요.
 · 사전: DictionaryWindow  (Scripts/Widget/DictionaryWindow.cs:15)  — 따로 떠 있는 작은 창이라 사이드 창과는 달라요(아래 "이름이 아직 없는 것" 참고).
@@ -52,26 +55,26 @@
 7. 위키 창 — 위키를 쓸 수 있는 창
 ─────────────────────────────────────────────
 · 화면: WikiPage  (Scripts/Wiki/WikiPage.cs:17)  — 위키 문서 하나. 위에 경로(작품 › 대분류 › 문서 이름), 속성 칸, 본문. 저장은 Wiki.cs(WikiStore).
-· 담는 칸: DocPane의 wiki 필드(NovelWorkspace.cs:1281쯤). 경로의 대분류를 누르면 DocPane.OpenGroup("category", 키)를 불러요(:1289).
-· 위키 문서를 만드는 창: WikiCreateDialog  (Scripts/Wiki/WikiCreateDialog.cs:3).
+· 담는 칸: DocPane의 wiki 필드(NovelWorkspace.cs:1232). 경로의 대분류를 누르면 DocPane.OpenGroup("category", 키)를 불러요(:1346).
+· 위키 문서를 만드는 창: WikiCreateDialog  (Scripts/Wiki/WikiCreateDialog.cs:7).
 · 비교: 소설 메인 창 안의 [위키] 탭(WikiSimpleView 간단히 보기, WikiMindMapView 마인드맵 보기)은 위키 문서 "목록 보기"라서 위키 창이 아니에요. 소설 메인 창의 한 탭일 뿐이고, 위키 창(WikiPage, 문서 하나를 쓰는 창)은 거기서 문서를 눌러야 열려요(확인함).
 
 ─────────────────────────────────────────────
 8. 대분류창, 분류창 — 위키 창에서 대분류 / 분류를 눌러 나오는 창
 ─────────────────────────────────────────────
 · 화면: WikiGroupPage  (Scripts/Wiki/WikiGroupPage.cs:10)  — 대분류와 분류를 같은 클래스가 보여 줘요. kind가 "category"면 대분류창, "class"면 분류창.
-· 담는 칸: DocPane의 group 필드(NovelWorkspace.cs:1100). 열기: DocPane.OpenGroup(kind, key)(:1199). [<]로 뒤로 가려고 거쳐 온 쪽을 groupBack에 모아 둬요.
+· 담는 칸: DocPane의 group 필드(NovelWorkspace.cs:1234). 열기: DocPane.OpenGroup(kind, key)(:1346). [<]로 뒤로 가려고 거쳐 온 쪽을 groupBack에 모아 둬요.
 · 열리는 길: 위키 창의 경로에서 대분류 누르기, 마인드맵에서 점 두 번 누르기, 파일 트리의 분류 줄 [분류 문서 열기], 그리고 대분류창 · 분류창 안에서 다른 분류 누르기.
-· 분류를 만드는 창: WikiClassDialog  (Scripts/Wiki/WikiClassDialog.cs:3).
+· 분류를 만드는 창: WikiClassDialog  (Scripts/Wiki/WikiClassDialog.cs:7).
 
 ─────────────────────────────────────────────
 이름이 아직 없는 것 (정하고 싶으시면 알려 주세요)
 ─────────────────────────────────────────────
 · 문서 칸(DocPane): 소설 메인 창 아래쪽(사이드 창 오른쪽)에서 문서를 담는 칸 하나. 왼쪽 칸 / 옆(오른쪽) 칸으로 나눠 열 수 있어요(Ctrl+누르면 옆 칸).
-· 칸 머리(MainHeaderBar, NovelWorkspace.cs:1584): 문서 칸 위의 아이콘 · 이름 · ⋯ · × 줄.
+· 칸 머리(MainHeaderBar, NovelWorkspace.cs:1805): 문서 칸 위의 아이콘 · 이름 · ⋯ · × 줄.
 · 사전 창(DictionaryWindow): 따로 떠 있는 작은 창(국어사전 · 한영 · 영한 · 단어장).
-· 위젯(글자 수, 시계, 특수문자, 맞춤법, 뽀모도로): 에피소드 창 안에서 글 상자 위에 떠 있는 작은 카드들.
+· 위젯(글자 수, 시계, 특수문자, 맞춤법, 이름, 뽀모도로): 에피소드 창 안에서 글 위에 떠 있는 작은 카드들.
 · 참고 자료 창(PipForm, Scripts/Reader/PipForm.cs:7): 다른 창 위에 늘 떠 있는 작은 창.
 · 설정 창(SettingsForm, Scripts/Window/SettingsForm.cs:13).
-· 플롯 캔버스(PlotCanvasPage, Scripts/Novel/PlotCanvas.cs:1297, 에피소드 그룹의 캔버스) — 문서 칸에 열려요.
-· 서식줄(MainForm.LookBar) · 읽기줄 · 참고자료 줄: 에피소드 창에서 글 상자(문서영역) 위에 있는 줄들.
+· 플롯 캔버스(PlotCanvasPage, Scripts/Novel/PlotCanvas.cs:1312, 에피소드 그룹의 캔버스) — 문서 칸에 열려요.
+· 서식줄(에피소드 창은 EpisodeFormatBar, 뷰어는 MainForm.LookBar) · 읽기줄 · 참고자료 줄: 글 칸(문서영역) 위에 있는 줄들.
