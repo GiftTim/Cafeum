@@ -79,7 +79,14 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         Controls.Add(vbar);
         retry.Tick += (_, _) => { retry.Stop(); Reflow(retryFrom); };
         rtfTimer.Tick += (_, _) => { rtfTimer.Stop(); committedRtf = AnyFormat ? AssembleRtf() : null; }; // 글 치기를 잠깐 멈추면 되돌리기용 서식을 합쳐 둔다
-        contTimer.Tick += (_, _) => { contTimer.Stop(); int f = contFrom; contFrom = -1; if (f >= 0 && pages.Count > 0) Reflow(Math.Min(f, pages.Count - 1)); };
+        contTimer.Tick += (_, _) =>
+        {
+            contTimer.Stop();
+            // 글을 치는 중에는 화면 밖 쪽의 밀기 연쇄를 미룬다(키 사이마다 10ms+ 조각이 끼어 입력이 느려진다). 잠깐 멈추면 이어서 한다
+            if (contFrom >= 0 && Environment.TickCount64 - lastEdit < TypingIdleMs) { contTimer.Interval = TypingIdleMs / 3; contTimer.Start(); return; }
+            contTimer.Interval = 1;
+            FlushPending();
+        };
         Disposed += (_, _) => retry.Dispose();
     }
 
@@ -170,6 +177,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     {
         if (header == null) return;
         int vh = ViewH, ex = Math.Max(pageH / 2, vh / 2);
+        if (contFrom >= 0 && reflowDepth == 0 && !flushing && PendingNearView(vh, ex)) FlushPending(); // 아직 안 밀린 쪽이 화면에 들어오기 전에 경계를 맞춘다
         foreach (var p in pages.ToList())
         {
             int top = p.Top, bottom = p.Bottom;
@@ -639,7 +647,15 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     }
     /// <summary>from쪽부터 넘침 · 당김을 맞춘다. 한글을 조합하는 중이면 끝난 뒤로 미룬다.
     /// 당김은 그 쪽의 글이 줄었을 때(또는 pullAll)만 시험한다 — 글자를 칠 때마다 다음 쪽 첫 줄이 들어가는지 재 보면 느리다.</summary>
+    private int reflowDepth; // Reflow 안(뒷정리 포함)에서는 미뤄 둔 연쇄를 다시 끌어오지 않는다
     private void Reflow(int from, bool pullAll = false)
+    {
+        reflowDepth++;
+        try { ReflowCore(from, pullAll); }
+        finally { reflowDepth--; }
+    }
+
+    private void ReflowCore(int from, bool pullAll)
     {
         if (reflowing || pages.Count == 0) return;
         if (!IsHandleCreated) { pendingFull = true; return; }
@@ -711,6 +727,34 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
 
     private readonly System.Windows.Forms.Timer contTimer = new() { Interval = 1 };
     private int contFrom = -1;
+    private bool flushing;
+    private const int TypingIdleMs = 300; // 마지막 글자를 친 뒤 이만큼 쉬어야 미뤄 둔 쪽 나눔을 이어서 한다
+
+    /// <summary>미뤄 둔 쪽 나눔을 지금 이어서 끝까지 한다.</summary>
+    private void FlushPending()
+    {
+        if (flushing) return;
+        flushing = true;
+        try
+        {
+            contTimer.Stop();
+            int f = contFrom; contFrom = -1;
+            if (f >= 0 && pages.Count > 0) Reflow(Math.Min(f, pages.Count - 1));
+        }
+        finally { flushing = false; }
+    }
+
+    /// <summary>미뤄 둔 쪽(contFrom부터)이 화면 근처에 있는가.</summary>
+    private bool PendingNearView(int vh, int ex)
+    {
+        for (int k = Math.Max(0, contFrom); k < pages.Count; k++)
+        {
+            var p = pages[k];
+            if (p.Top > vh + ex) break;
+            if (p.Bottom >= -ex) return true;
+        }
+        return false;
+    }
 
     private const int BulkTail = 4000; // 이보다 긴 꼬리는 한꺼번에 나눈다(글자 수)
 
