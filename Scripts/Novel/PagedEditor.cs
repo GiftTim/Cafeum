@@ -85,7 +85,8 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             // 글을 치는 중에는 화면 밖 쪽의 밀기 연쇄를 미룬다(키 사이마다 10ms+ 조각이 끼어 입력이 느려진다). 잠깐 멈추면 이어서 한다
             if (contFrom >= 0 && Environment.TickCount64 - lastEdit < TypingIdleMs) { contTimer.Interval = TypingIdleMs / 3; contTimer.Start(); return; }
             contTimer.Interval = 1;
-            FlushPending(-1);
+            sliceBudgetMs = IdleSliceMs; // 쉬는 동안은 조각을 길게(타이머 대기를 줄인다). 키보드 · 마우스 입력이 들어오면 InputPending으로 바로 멈춘다
+            try { FlushPending(-1); } finally { sliceBudgetMs = 10; }
         };
         Disposed += (_, _) => retry.Dispose();
     }
@@ -485,9 +486,19 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private string lastRefSig = "";
     private bool refDirty = true; // 쪽 나눔에 영향을 주는 값(쪽 크기 · 여백 · 글꼴 · 문단 서식)이 바뀌었다
 
+    private const int EM_SETUNDOLIMIT = 0x0452;
+    private bool refTuned;
+
     private PageLockTextBox Ref()
     {
         if (!refBox!.IsHandleCreated) _ = refBox.Handle;
+        if (!refTuned)
+        {
+            // 숨은 기준 상자는 글을 재기만 한다: 되돌리기 기록을 끄고(글을 바꿀 때마다 기록을 쌓지 않게) 그리기도 끈다(화면 밖이라 그릴 필요가 없다)
+            refTuned = true;
+            SendMessage(refBox.Handle, EM_SETUNDOLIMIT, IntPtr.Zero, IntPtr.Zero);
+            SendMessage(refBox.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+        }
         return refBox;
     }
 
@@ -561,8 +572,17 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     }
 
     /// <summary>기준 상자에 글을 넣고 문단 서식(들여쓰기 · 문단 간격)을 모든 문단에 다시 건다. 글을 통째로 바꾸면 첫 문단 밖의 문단은 서식을 잃어, 실제 쪽보다 많은 줄이 들어가는 것으로 재게 된다.</summary>
+    private int refSets;
     private void SetRefText(PageLockTextBox r, string text)
     {
+        if (para != null && r.IsHandleCreated)
+        {
+            // 문단 서식은 숨은 상자의 첫 문단에 이미 걸려 있다(SyncRef). 글을 통째로 새로 넣지 않고 선택 영역 바꾸기로 넣으면 새 문단이 그 서식을 이어받아서 문단마다 다시 걸지 않아도 된다
+            r.Select(0, r.TextLength);
+            r.SelectedText = text;
+            if ((++refSets & 63) == 0) r.ClearUndo(); // 되돌리기 기록이 쌓이지 않게
+            return;
+        }
         r.Text = text;
         if (para != null && text.Length > 0) r.ApplyParaFormat(para, force: true);
     }
@@ -668,7 +688,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         int caretLen = SelectionLengthInActive();
         bool hadFocus = pages.Any(p => p.ContainsFocus);
         bool pull = pullAll || (from >= 0 && from < pages.Count && pages[from].CachedLength < pages[from].FitLen);
-        bool ok = true;
+        bool ok = true, liveTouched = false;
         int deferFrom = -1;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
@@ -691,9 +711,9 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
                     else if (!pullAll) pull = false; // 더 당길 게 없으면 뒤 쪽은 시험하지 않는다
                 }
                 if (!pullAll && !touchedNext && i > from) break;
-                // 줄이 하나 늘어 뒤 쪽까지 밀려 내려가는 연쇄: 시간이 걸렸고 뒤의 쪽이 모두 화면 밖이면 나머지는 틈틈이 이어서 한다(키 입력이 막히지 않게)
+                // 줄이 하나 늘어 뒤 쪽까지 밀려 내려가는 연쇄: 시간이 걸렸고 글이 넘친 다음 쪽이 화면 밖이면 나머지는 틈틈이 이어서 한다(키 입력이 막히지 않게). 그 뒤 쪽들은 아직 안 건드린 멀쩡한 쪽이라 화면에 보여도 된다
                 if (!pullAll && touchedNext && through >= 0 && i >= through && i + 1 < pages.Count) { deferFrom = i + 1; break; }
-                if (!pullAll && touchedNext && through < 0 && sw.ElapsedMilliseconds > 10 && i + 1 < pages.Count && !pages.Skip(i + 1).Any(q => q.Visible)) { deferFrom = i + 1; break; }
+                if (!pullAll && touchedNext && through < 0 && (sw.ElapsedMilliseconds > sliceBudgetMs || (sliceBudgetMs > 10 && InputPending())) && i + 1 < pages.Count && !pages[i + 1].Visible) { deferFrom = i + 1; break; }
             }
             // 끝의 빈 쪽 정리(커서 자리로 필요한 빈 쪽은 남긴다)
             if (deferFrom < 0)
@@ -705,7 +725,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             AppLog.Write("쪽 나눔 중 오류", ex);
             ok = false;
         }
-        finally { reflowing = false; ThawAll(); }
+        finally { reflowing = false; liveTouched = frozen.Count > 0; ThawAll(); }
         if (!ok)
         {
             AppLog.Write("쪽 나눔 뒤 글이 달라져 이전 상태로 되돌렸어요.");
@@ -715,10 +735,12 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         foreach (var p in pages) p.FitLen = p.CachedLength;
         if (fmtDirtyPara) { fmtDirtyPara = false; ApplyParaToLive(); } // 서식을 입힌 쪽은 문단 서식(줄 높이)이 풀리니 다시 건다
         if (pages.Count != countBefore) LayoutAll(); // 쪽이 늘거나 줄었을 때만 자리를 다시 잡는다
-        SetGlobalCaret(caret, caretLen, hadFocus);
+        // 화면에 보이는 쪽을 하나도 안 건드린 조각(안 보이는 쪽끼리만 글이 오간 뒤에서 이어 한 연쇄)은 커서 · 스크롤을 다시 맞출 일이 없다
+        bool quiet = ok && !liveTouched && pages.Count == countBefore;
+        if (!quiet) SetGlobalCaret(caret, caretLen, hadFocus);
         foreach (var p in moved) if (!p.IsDisposed) p.Invalidate();
         moved.Clear();
-        EnsureCaretVisible(typewriter); // 타입라이터면 쪽이 밀린 뒤에도 커서 줄을 가운데에
+        if (!quiet) EnsureCaretVisible(typewriter); // 타입라이터면 쪽이 밀린 뒤에도 커서 줄을 가운데에
         if (deferFrom >= 0)
         {
             contFrom = contFrom < 0 ? deferFrom : Math.Min(contFrom, deferFrom);
@@ -729,6 +751,11 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private readonly System.Windows.Forms.Timer contTimer = new() { Interval = 1 };
     private int contFrom = -1;
     private bool flushing;
+    private int sliceBudgetMs = 10;
+    private const int IdleSliceMs = 100; // 쉬는 동안 한 조각이 쓰는 시간(ms)
+    [DllImport("user32.dll")] private static extern uint GetQueueStatus(uint flags);
+    /// <summary>키보드 · 마우스 입력이 기다리고 있는가(미뤄 둔 쪽 나눔 조각이 입력을 막지 않게).</summary>
+    private static bool InputPending() => (GetQueueStatus(0x0407) >> 16) != 0; // QS_INPUT
     private const int TypingIdleMs = 300; // 마지막 글자를 친 뒤 이만큼 쉬어야 미뤄 둔 쪽 나눔을 이어서 한다
 
     /// <summary>미뤄 둔 쪽 나눔을 지금 이어서 한다. through가 있으면 그 쪽까지만 맞추고 나머지는 다시 미룬다(−1이면 끝까지).</summary>

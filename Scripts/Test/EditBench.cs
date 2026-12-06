@@ -33,6 +33,7 @@ static partial class Program
                 var box = (IEpisodeBox)typeof(EpisodeEditor).GetField("editor", bfl)!.GetValue(ed)!;
                 int pages = ((System.Collections.ICollection)typeof(PagedEditor).GetField("pages", bfl)!.GetValue(box)!).Count;
                 Say($"=== {chars}자 문서 열기 {sw.ElapsedMilliseconds}ms → {pages}쪽 ===");
+                { var l0 = (List<PageLockTextBox>)typeof(PagedEditor).GetField("pages", bfl)!.GetValue(box)!; long h0 = 17; foreach (var pg in l0) h0 = unchecked(h0 * 31 + pg.CachedLength); Say($"열기 직후 쪽 길이 서명 {h0:X} (글 {box.TextLength}자)"); }
                 box.Focus(); Pump(100);
 
                 if (Environment.GetEnvironmentVariable("CAFEUM_BENCH_JUMP") == "1")
@@ -86,7 +87,11 @@ static partial class Program
                 {   // 쪽 나눔이 켬/끔에서 같은지 비교하려는 서명: 쪽마다 글자 수를 이어서 해시한다
                     var list = (List<PageLockTextBox>)typeof(PagedEditor).GetField("pages", bfl)!.GetValue(box)!;
                     long hc = 17; foreach (var pg in list) hc = unchecked(hc * 31 + pg.CachedLength);
-                    Say($"{chars}자 문서 최종 쪽 수 {list.Count}, 쪽 길이 서명 {hc:X}, 글 길이 {box.TextLength}");
+                    // 불변 조건: 쪽 나눔이 어떤 순서로 이뤄졌든 모든 쪽은 쪽 안에 들어가야 한다(넘치는 쪽이 없어야 한다)
+                    var ovf = typeof(PagedEditor).GetMethod("OverflowOfText", bfl)!;
+                    int bad = 0; foreach (var pg in list) if ((int)ovf.Invoke(box, new object[] { pg.CachedText, 0, 3000 })! >= 0) bad++;
+                    Say($"쪽 검사: 쪽 안에 안 들어가는 쪽 {bad}개 / {list.Count}쪽");
+                    Say($"{chars}자 문서 최종 쪽 수 {list.Count}, 쪽 길이 서명 {hc:X}, 글 길이 {box.TextLength}" + (list.Count <= 60 ? ", 쪽 길이 " + string.Join(",", list.Select(pg => pg.CachedLength)) : ""));
                 }
                 ed.Close(); host.Close(); host.Dispose();
             }
