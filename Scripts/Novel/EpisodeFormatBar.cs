@@ -48,7 +48,6 @@ internal sealed class EpisodeFormatBar : ToolStrip
     private readonly ToolStripComboBox fontBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ToolStripComboBox sizeBox = new() { DropDownStyle = ComboBoxStyle.DropDown };
     private readonly ToolStripComboBox lineBox = new() { DropDownStyle = ComboBoxStyle.DropDown };
-    private readonly ToolStripLabel percent = new("%") { ForeColor = SystemColors.GrayText };
     private readonly ToolStripButton bold = new(), italic = new(), underline = new(), strike = new(), color = new();
     private readonly ToolStripButton left = new(), center = new(), right = new(), justify = new(), para = new(), paper = new();
     private readonly Dictionary<string, ToolStripItem> byKey = new();
@@ -75,15 +74,15 @@ internal sealed class EpisodeFormatBar : ToolStrip
         Padding = new Padding(LogicalToDeviceUnits(28), 3, LogicalToDeviceUnits(10), 3); // 왼쪽 벽에서 조금 띄운다
 
         foreach (var f in FontFamily.Families.Select(x => x.Name).OrderBy(n => n, StringComparer.CurrentCulture)) fontBox.Items.Add(f);
-        foreach (int s in new[] { 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48 }) sizeBox.Items.Add(s.ToString());
-        foreach (int l in new[] { 100, 120, 130, 150, 160, 170, 180, 200, 250, 300 }) lineBox.Items.Add(l.ToString());
+        foreach (int s in new[] { 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48 }) sizeBox.Items.Add(s + " pt");
+        foreach (int l in new[] { 100, 120, 130, 150, 160, 170, 180, 200, 250, 300 }) lineBox.Items.Add(l + " %");
         fontBox.ToolTipText = "글꼴"; sizeBox.ToolTipText = "글자 크기(pt)"; lineBox.ToolTipText = "줄 간격(글자 크기 대비 %)";
 
         fontBox.SelectedIndexChanged += (_, _) => { if (!syncing && fontBox.SelectedItem is string n) FontChosen?.Invoke(n); };
-        sizeBox.SelectedIndexChanged += (_, _) => { if (!syncing && int.TryParse(sizeBox.Text, out int v)) SizeChosen?.Invoke(v); };
-        sizeBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && int.TryParse(sizeBox.Text, out int v)) { e.SuppressKeyPress = true; SizeChosen?.Invoke(Math.Clamp(v, 8, 48)); } };
-        lineBox.SelectedIndexChanged += (_, _) => { if (!syncing && int.TryParse(lineBox.Text, out int v)) LineChosen?.Invoke(v); };
-        lineBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && int.TryParse(lineBox.Text, out int v)) { e.SuppressKeyPress = true; LineChosen?.Invoke(Math.Clamp(v, 100, 300)); } };
+        sizeBox.SelectedIndexChanged += (_, _) => { if (!syncing && TryNum(sizeBox.Text, out int v)) SizeChosen?.Invoke(v); };
+        sizeBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && TryNum(sizeBox.Text, out int v)) { e.SuppressKeyPress = true; SizeChosen?.Invoke(Math.Clamp(v, 8, 48)); } };
+        lineBox.SelectedIndexChanged += (_, _) => { if (!syncing && TryNum(lineBox.Text, out int v)) LineChosen?.Invoke(v); };
+        lineBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && TryNum(lineBox.Text, out int v)) { e.SuppressKeyPress = true; LineChosen?.Invoke(Math.Clamp(v, 100, 300)); } };
 
         Setup(bold, "B", "진하게 (Ctrl+B)", FontStyle.Bold, () => StyleToggled?.Invoke(FontStyle.Bold));
         Setup(italic, "I", "기울임 (Ctrl+I)", FontStyle.Italic, () => StyleToggled?.Invoke(FontStyle.Italic));
@@ -102,6 +101,14 @@ internal sealed class EpisodeFormatBar : ToolStrip
         byKey["bold"] = bold; byKey["italic"] = italic; byKey["underline"] = underline; byKey["strike"] = strike; byKey["color"] = color;
         byKey["left"] = left; byKey["center"] = center; byKey["right"] = right; byKey["justify"] = justify; byKey["para"] = para; byKey["paper"] = paper;
         Rebuild(AppShared.Settings);
+    }
+
+    /// <summary>"10 pt" · "160 %" · "12"처럼 앞쪽의 숫자를 읽는다.</summary>
+    private static bool TryNum(string text, out int v)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^s*(d+)");
+        v = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+        return m.Success;
     }
 
     private static void Setup(ToolStripButton b, string text, string tip, FontStyle style, Action click)
@@ -129,7 +136,6 @@ internal sealed class EpisodeFormatBar : ToolStrip
             }
             if (!byKey.TryGetValue(key, out var item)) continue;
             Items.Add(item); last = item;
-            if (key == "line") { Items.Add(percent); last = percent; }
         }
         if (last is ToolStripSeparator) Items.Remove(last); // 맨 끝 구분선
         MakeAlignIcons();
@@ -158,8 +164,8 @@ internal sealed class EpisodeFormatBar : ToolStrip
     {
         Padding = new Padding(LogicalToDeviceUnits(28), 3, LogicalToDeviceUnits(10), 3);
         fontBox.Size = new Size(LogicalToDeviceUnits(150), fontBox.Height);
-        sizeBox.Size = new Size(LogicalToDeviceUnits(54), sizeBox.Height);
-        lineBox.Size = new Size(LogicalToDeviceUnits(54), lineBox.Height);
+        sizeBox.Size = new Size(LogicalToDeviceUnits(72), sizeBox.Height);
+        lineBox.Size = new Size(LogicalToDeviceUnits(72), lineBox.Height);
         MakeAlignIcons();
     }
 
@@ -179,8 +185,8 @@ internal sealed class EpisodeFormatBar : ToolStrip
         try
         {
             if (!string.Equals(fontBox.Text, font, StringComparison.CurrentCultureIgnoreCase)) fontBox.SelectedItem = fontBox.Items.Cast<string>().FirstOrDefault(f => string.Equals(f, font, StringComparison.CurrentCultureIgnoreCase));
-            if (sizeBox.Text != size.ToString()) sizeBox.Text = size.ToString();
-            if (lineBox.Text != line.ToString()) lineBox.Text = line.ToString();
+            if (sizeBox.Text != size + " pt") sizeBox.Text = size + " pt";
+            if (lineBox.Text != line + " %") lineBox.Text = line + " %";
             bold.Checked = isBold; italic.Checked = isItalic; underline.Checked = isUnderline; strike.Checked = isStrike;
             foreach (var b in new[] { bold, italic, underline, strike, color }) b.Enabled = canFormat;
             left.Checked = align == "left"; center.Checked = align == "center"; right.Checked = align == "right"; justify.Checked = align is "justify" or "distribute" or "divide";

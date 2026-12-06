@@ -220,6 +220,31 @@ internal sealed partial class PagedEditor
         return true;
     }
 
+    private string? pendingFontRtf;
+
+    /// <summary>합친 RTF의 글꼴 이름 · 크기를 새 글꼴로 바꾼다(굵게 · 기울임 · 색은 그대로). 글꼴 표는 새 글꼴 하나로, 글꼴 번호는 모두 0, 크기(\fsN)는 새 크기로.</summary>
+    private static string RetargetFont(string rtf, Font f)
+    {
+        int at = rtf.IndexOf("{\\fonttbl", StringComparison.Ordinal);
+        if (at >= 0)
+        {
+            int depth = 0, end = at;
+            for (; end < rtf.Length; end++)
+            {
+                if (rtf[end] == '{') depth++;
+                else if (rtf[end] == '}' && --depth == 0) { end++; break; }
+            }
+            var name = new System.Text.StringBuilder();
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            foreach (byte b in System.Text.Encoding.GetEncoding(949).GetBytes(f.Name)) { if (b < 128 && b != '\\' && b != '{' && b != '}') name.Append((char)b); else name.Append("\\'").Append(b.ToString("x2")); } // 한글 이름은 RTF의 ANSI(949) 문자 코드로
+            rtf = rtf[..at] + "{\\fonttbl{\\f0\\fnil\\fcharset129 " + name + ";}}" + rtf[end..];
+        }
+        rtf = System.Text.RegularExpressions.Regex.Replace(rtf, @"\\f\d+(?![\d])", @"\f0");
+        int half = (int)Math.Round(f.SizeInPoints * 2);
+        rtf = System.Text.RegularExpressions.Regex.Replace(rtf, @"\\fs\d+", "\\fs" + half);
+        return rtf;
+    }
+
     /// <summary>쪽에 걸친 선택이면 걸린 쪽마다 같은 서식을 준다(한 쪽 안이면 그 쪽만).</summary>
     private void ApplyToSelection(Action<PageLockTextBox> apply)
     {

@@ -626,6 +626,7 @@ internal sealed class NovelWorkspace : Panel
     private void ToggleWriterOption(bool typewriter)
     {
         var s = AppShared.Settings;
+        if (typewriter && !s.Typewriter && (focused.TypewriterBlocked() || left.TypewriterBlocked() || right.TypewriterBlocked())) return; // 2쪽 이상 나란히 보기에서는 켜지 않는다
         if (typewriter) s.Typewriter = !s.Typewriter; else s.QuickQuotes = !s.QuickQuotes;
         s.Save();
         left.ApplyWriterOptions();
@@ -1244,6 +1245,8 @@ internal sealed class DocPane : PaneFrame
     public void OpenCountSettings() { doc?.OpenGoalSettings(); episode?.OpenGoalSettings(); }
     /// <summary>이 칸의 글 상자에 타입라이터 · 빠른 따옴표 설정을 다시 반영한다(에피소드가 아니면 아무 일도 없다).</summary>
     public void ApplyWriterOptions() { doc?.ApplyWriterOptions(); episode?.ApplyWriterOptions(); }
+    /// <summary>회차가 2쪽 이상 나란히 보기 중이면 타입라이터를 켤 수 없다(알림을 띄운다).</summary>
+    public bool TypewriterBlocked() { if (episode == null || AppShared.Settings.EpisodePageCols <= 1) return false; episode.ShowToast("2쪽 이상 나란히 볼 때는 타입라이터를 쓸 수 없어요. 1쪽으로 보면 쓸 수 있어요"); return true; }
     /// <summary>특수문자 위젯의 크기 설정을 반영한다.</summary>
     public void ApplySpecialSize() { doc?.ApplySpecialSize(); episode?.ApplySpecialSize(); }
     /// <summary>글자 수 세기 위젯이 지금 떠 있는가.</summary>

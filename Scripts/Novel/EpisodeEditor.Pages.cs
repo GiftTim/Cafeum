@@ -20,6 +20,7 @@ internal sealed partial class EpisodeEditor
 
     private void SetPageCols(int cols)
     {
+        if (cols > 1 && settings.Typewriter) { settings.Typewriter = false; editor.TypewriterMode = false; ShowToast("타입라이터를 끄고 나란히 봐요"); } // 타입라이터는 1쪽에서만 쓴다: 먼저 끈다
         settings.EpisodePageCols = Math.Clamp(cols, 1, 4);
         settings.Save();
         ApplyLook();

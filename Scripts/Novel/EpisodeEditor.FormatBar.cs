@@ -34,6 +34,46 @@ internal sealed partial class EpisodeEditor
         PerformLayout();
     }
 
+    /// <summary>글자를 드래그해 고른 뒤 오른쪽 단추: 글자 크기 · 글꼴 · 글자 서식 · 글 정렬.</summary>
+    private ToolStripItem[] BuildSelectionMenu()
+    {
+        var size = new ToolStripMenuItem("글자 크기");
+        foreach (int s in new[] { 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48 })
+        {
+            int v = s;
+            size.DropDownItems.Add(new ToolStripMenuItem(v + " pt", null, (_, _) => ChangeFontLook(r => r.LookSize = v)) { Checked = EffSize == v });
+        }
+
+        var font = new ToolStripMenuItem("글꼴");
+        foreach (var name in FontFamily.Families.Select(x => x.Name).OrderBy(n => n, StringComparer.CurrentCulture))
+        {
+            string n = name;
+            font.DropDownItems.Add(new ToolStripMenuItem(n, null, (_, _) => ChangeFontLook(r => r.LookFont = n)) { Checked = string.Equals(EffFont, n, StringComparison.CurrentCultureIgnoreCase) });
+        }
+
+        var fmt = new ToolStripMenuItem("글자 서식");
+        void Style(string text, FontStyle s, string keys) =>
+            fmt.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) => { editor.ToggleStyle(s); MarkFormatDirty(); editor.Focus(); SyncFormatBar(); }) { ShortcutKeyDisplayString = keys, Checked = editor.HasStyle(s) });
+        Style("진하게", FontStyle.Bold, "Ctrl+B");
+        Style("기울임", FontStyle.Italic, "Ctrl+I");
+        Style("밑줄", FontStyle.Underline, "Ctrl+U");
+        Style("취소선", FontStyle.Strikeout, "");
+        fmt.DropDownItems.Add(new ToolStripSeparator());
+        fmt.DropDownItems.Add(new ToolStripMenuItem("글자 색…", null, (_, _) => BeginInvoke(PickTextColor)));
+
+        var align = new ToolStripMenuItem("글 정렬");
+        void Align(string text, string a) =>
+            align.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) => SetLook(r => { r.LookAlign = a; if (r.Para != null) r.Para.Align = a; })) { Checked = EffAlign == a || (a == "justify" && EffAlign is "distribute" or "divide") });
+        Align("왼쪽 정렬", "left"); Align("가운데 정렬", "center"); Align("오른쪽 정렬", "right"); Align("양쪽 정렬", "justify");
+
+        return new ToolStripItem[]
+        {
+            size, font, fmt, align, new ToolStripSeparator(),
+            new ToolStripMenuItem("문단 서식…", null, (_, _) => BeginInvoke(ShowParagraphDialog)),
+            new ToolStripMenuItem("편집 용지…", null, (_, _) => BeginInvoke(OpenPaperSetup)),
+        };
+    }
+
     private void CreateFormatBar()
     {
         var b = bar = new EpisodeFormatBar();
@@ -84,12 +124,7 @@ internal sealed partial class EpisodeEditor
     /// <summary>글꼴 · 크기를 바꾼다. 글 상자의 글꼴을 다시 정하면 굵게 · 기울임 같은 글자 서식이 지워지니, 서식이 있으면 먼저 묻는다.</summary>
     private void ChangeFontLook(Action<BookRecord> change)
     {
-        if (PagedEditor.RtfHasFormat(editor.Rtf ?? ""))
-        {
-            var ask = MessageBox.Show(HostForm, "글꼴이나 크기를 바꾸면 이 글에 칠한 굵게 · 기울임 · 글자색 같은 서식이 모두 지워져요.\n계속할까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (ask != DialogResult.Yes) { SyncFormatBar(); return; }
-            MarkFormatDirty(); // 지워진 서식이 보관본에도 반영되게
-        }
+        MarkFormatDirty(); // 바뀐 글꼴 · 크기가 서식 보관본에도 반영되게
         SetLook(change);
     }
 }

@@ -110,6 +110,28 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         AddPage();
     }
 
+    // ───────── 글자를 고르고 오른쪽 단추 ─────────
+
+    /// <summary>오른쪽 단추를 눌렀을 때 보일 항목들(없으면 메뉴를 열지 않는다). 열릴 때마다 새로 만든다.</summary>
+    public Func<ToolStripItem[]>? SelectionMenu { get; set; }
+
+    private ContextMenuStrip? selMenu;
+    private ContextMenuStrip SelMenu
+    {
+        get
+        {
+            if (selMenu != null) return selMenu;
+            var m = selMenu = new ContextMenuStrip { Font = new Font(Font.FontFamily, 10f) };
+            m.Opening += (_, e) =>
+            {
+                m.Items.Clear();
+                if (SelectionMenu == null || readOnly) { e.Cancel = true; return; } // 글자를 고르지 않아도 오른쪽 단추면 연다
+                m.Items.AddRange(SelectionMenu());
+            };
+            return m;
+        }
+    }
+
     // ───────── 쪽 만들기 · 지우기 ─────────
 
     private PageLockTextBox AddPage(int at = -1)
@@ -125,6 +147,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         b.MouseWheel += (_, e) => MouseWheel?.Invoke(this, e);
         b.KeyUp += (_, e) => { if (e.Control && e.KeyCode is Keys.B or Keys.I or Keys.U) { b.HasFormat = true; FormatChanged(); } if (typewriter) EnsureCaretVisible(true); KeyUp?.Invoke(this, e); }; // 글 상자가 직접 처리하는 Ctrl+B/I/U도 서식
         b.MouseUp += (_, _) => EnsureCaretVisible(false);
+        b.ContextMenuStrip = SelMenu;
         b.KeyDown += OnPageKeyDown;
         HookSelection(b);
         if (!batch) LayoutAll();
@@ -439,6 +462,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     {
         LayoutAll();
         if (!typing && refDirty) { refDirty = false; Repaginate(); } // 쪽 나눔은 100% 기준이라 배율만 바뀐 때는 다시 나누지 않는다
+        if (pendingFontRtf is { } fr) { pendingFontRtf = null; ApplyGlobalRtf(fr); ApplyParaToLive(); } // 글꼴을 바꾸며 잠시 지워진 글자 서식을 새 글꼴로 다시 입힌다
     }
 
     public void EnsureCaretVisible(bool recenter = true)
@@ -1081,7 +1105,13 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     public override Font Font
     {
         get => font ?? base.Font;
-        set { font = value; ForLive(p => p.Font = value); if (SyncRef()) ApplyParaToLive(); }
+        set
+        {
+            // 글 상자의 글꼴을 다시 정하면 글자 서식(굵게 · 기울임 · 색)이 지워진다 → 합쳐 두었다가 새 글꼴로 바꿔 Relayout에서 다시 입힌다
+            string? keep = font != null && AnyFormat && !ReferenceEquals(font, value) ? AssembleRtf() : null;
+            font = value; ForLive(p => p.Font = value); if (SyncRef()) ApplyParaToLive();
+            if (!string.IsNullOrEmpty(keep)) pendingFontRtf = RetargetFont(keep, value);
+        }
     }
     public float ZoomFactor { get => zoom; set { zoom = value; ForLive(p => { try { p.ZoomFactor = value; p.SetSideMargins(sideL, sideR); p.TopInset = padTop; p.BottomInset = padBottom; } catch { } }); SyncRef(); LayoutAll(); } }
     /// <summary>모든 쪽의 서식을 합친 RTF(서식이 없으면 "", 합치지 못했으면 null). 설정은 지원하지 않는다(서식 파일은 LoadFormatSidecar로 입힌다).</summary>
@@ -1159,8 +1189,80 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     public bool QuickQuotes { get => quick; set { quick = value; ForLive(p => p.QuickQuotes = value); } }
     private bool typewriter;
     /// <summary>타입라이터: 글을 치는(커서가 있는) 줄이 늘 화면 가운데에 오게 글 전체를 민다. 주변 글을 흐리게 하는 효과(TypewriterDim)는 아직 없다.</summary>
-    public bool TypewriterMode { get => typewriter; set { if (typewriter == value) return; typewriter = value; if (value) EnsureCaretVisible(true); } }
+    public bool TypewriterMode
+    {
+        get => typewriter;
+        set
+        {
+            if (typewriter == value) return;
+            typewriter = value;
+            if (value) { EnsureCaretVisible(true); twTimer ??= MakeTwTimer(); twTimer.Start(); }
+            else HideTwBand();
+        }
+    }
     public bool TypewriterDim { get; set; }
+
+    // ── 타입라이터 줄(커서가 있는 줄의 띠) ──
+    // 쪽 글 상자는 자식 창이라 이 컨트롤에 덧칠하면 가려진다. 클릭이 통과되는 반투명 창(TypewriterOverlay)에 따로 그리고 20ms마다 자리를 따라간다.
+    private TypewriterOverlay? twOverlay;
+    private System.Windows.Forms.Timer? twTimer;
+    private (Rectangle Vp, Rectangle Band, Color Fore)? twLast;
+
+    private System.Windows.Forms.Timer MakeTwTimer()
+    {
+        var t = new System.Windows.Forms.Timer { Interval = 20 };
+        t.Tick += (_, _) => TwTick();
+        return t;
+    }
+
+    private void HideTwBand()
+    {
+        twTimer?.Stop();
+        twLast = null;
+        if (twOverlay is { IsDisposed: false, Visible: true }) twOverlay.Hide();
+    }
+
+    private void TwTick()
+    {
+        var top = TopLevelControl as Form;
+        var p = active;
+        bool ok = typewriter && top != null && IsHandleCreated && Visible && top.Visible && top.WindowState != FormWindowState.Minimized
+            && p != null && p.IsHandleCreated && p.Visible && !multi;
+        Rectangle vp = Rectangle.Empty, band = Rectangle.Empty;
+        if (ok)
+        {
+            vp = RectangleToScreen(ViewportClient);
+            try
+            {
+                int sel = Math.Min(p!.SelectionStart, p.TextLength);
+                var pt = p.GetPositionFromCharIndex(sel);
+                var origin = p.PointToScreen(Point.Empty);
+                band = new Rectangle(origin.X - vp.X, origin.Y + pt.Y - vp.Y, p.Width, p.LinePitch(sel, pt));
+            }
+            catch { ok = false; }
+            ok = ok && vp.Width >= 10 && vp.Height >= 10;
+        }
+        if (!ok)
+        {
+            if (twOverlay is { IsDisposed: false, Visible: true }) twOverlay.Hide();
+            twLast = null;
+            return;
+        }
+        var cur = (vp, band, pageFore);
+        if (twLast is { } last && last.Equals(cur) && twOverlay is { IsDisposed: false, Visible: true }) return;
+        twLast = cur;
+        if (twOverlay == null || twOverlay.IsDisposed) twOverlay = new TypewriterOverlay();
+        twOverlay.Dim = false; // 쓰는 문단 밖 흐리게는 아직 없다
+        twOverlay.BandAlpha = 46;
+        twOverlay.Render(top!, vp, band, band, pageBack, pageFore);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible) { if (twOverlay is { IsDisposed: false, Visible: true }) twOverlay.Hide(); twLast = null; }
+        else if (typewriter) twTimer?.Start();
+    }
 
     public string? Placeholder { get => placeholder; set { placeholder = value; if (pages.Count > 0) pages[0].Placeholder = value; } }
     public Color PlaceholderColor { get => phColor; set { phColor = value; if (pages.Count > 0) pages[0].PlaceholderColor = value; } }
@@ -1182,7 +1284,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { retry.Dispose(); contTimer.Dispose(); rtfTimer.Dispose(); }
+        if (disposing) { retry.Dispose(); contTimer.Dispose(); rtfTimer.Dispose(); twTimer?.Dispose(); twOverlay?.Close(); twOverlay?.Dispose(); }
         base.Dispose(disposing);
     }
 }

@@ -235,8 +235,9 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     /// <summary>사이드바 [타입라이터] · [빠른 따옴표]의 켜짐 상태를 글 상자에 반영한다.</summary>
     internal void ApplyWriterOptions()
     {
+        editor.SelectionMenu ??= BuildSelectionMenu; // 글자를 고르고 오른쪽 단추: 글자 크기 · 글꼴 · 글자 서식 · 글 정렬
         editor.TypewriterDim = settings.TypewriterDim;
-        editor.TypewriterMode = settings.Typewriter;
+        editor.TypewriterMode = settings.Typewriter && settings.EpisodePageCols <= 1; // 2쪽 이상 나란히 볼 때는 쓰지 않는다
         editor.QuickQuotes = settings.QuickQuotes;
         editor.Relayout();
         editor.EnsureCaretVisible();
