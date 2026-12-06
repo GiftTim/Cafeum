@@ -1,4 +1,4 @@
-SidebarBrand.cs (167줄)
+SidebarBrand.cs (205줄)
 
 왼쪽 옆 막대에 쓰는 두 부품이 들어 있어요.
 SidebarBrand는 옆 막대 맨 위의 로고 줄이에요: [앱 아이콘] Cafeum(필기체)과 부제, 아래에 접기 버튼(‹ / ›). 로고를 누르면 BrandClicked(작품 목록으로)이고, 접기 버튼을 누르면 CollapseClicked예요. 좁게 접혀 있으면 아이콘과 펼치기 버튼만 그려요. 필기체 글꼴(Segoe Script, 없으면 기본 글꼴 굵게)은 TitleFont가 정해요.
@@ -7,6 +7,7 @@ SidebarNavItem은 옆 막대의 메뉴 한 줄이에요: [아이콘] 글자. 고
 1	도구함
 3	네임스페이스
 5~10	SidebarBrand 설명과 클래스 선언
+11	클래스 몸통의 시작
 12~21	필드와 이벤트: 로고 그림, 색, 접힘, 마우스 올림, 접기 버튼 자리, BrandClicked, CollapseClicked, ShowToggle
 23~29	생성자: 앱 아이콘 읽기
 31~36	Collapsed, SetPalette, S
@@ -17,10 +18,12 @@ SidebarNavItem은 옆 막대의 메뉴 한 줄이에요: [아이콘] 글자. 고
 98~108	DrawToggle: 접기·펼치기 버튼 그리기
 109	SidebarBrand 클래스 끝
 111~112	SidebarNavItem 설명과 클래스 선언
-114~117	필드: 아이콘 글자, 색, 마우스 올림, 고름, 접힘, 툴팁
-119~127	생성자
-129~132	Selected, Collapsed
-134~135	SetPalette, S
-137~139	OnMouseEnter, OnMouseLeave, Dispose
-141~166	OnPaint: 고른 줄·올린 줄 배경, 아이콘과 글자 그리기
-167	SidebarNavItem 클래스 끝
+113	클래스 몸통의 시작
+114~120	필드: 아이콘 글자, 색, 마우스 올림, 고름, 접힘, 툴팁
+122~130	생성자
+132~135	Selected, Collapsed
+137~138	SetPalette, S
+140~146	ShowPlus: 오른쪽 끝에 [+] 단추를 둘지(접혀 있으면 보이지 않는다). 눌렀을 때는 PlusClicked만 일어나고 줄 전체의 Click은 일어나지 않는다. (함께: PlusClicked · plusPressed · PlusRect · PlusHit)
+148~164	OnMouseEnter, OnMouseLeave, Dispose
+166~204	OnPaint: 고른 줄·올린 줄 배경, 아이콘과 글자 그리기
+205	SidebarNavItem 클래스 끝

@@ -1,4 +1,4 @@
-PlotCanvas.cs (1476줄)
+PlotCanvas.cs (1483줄)
 
 플롯 캔버스를 만드는 파일이에요. 에피소드, 위키 문서, 메모를 넓은 판 위에 놓고 선으로 이어서 작품의 흐름과 관계를 정리하는 화면이에요.
 파일 트리의 에피소드 그룹 줄 오른쪽 [캔버스] 아이콘을 누르면 그 그룹의 캔버스가 문서 칸에 열려요. 그룹마다 하나씩이고 작품폴더\canvas\그룹이름.canvas에 저장돼요.
@@ -13,6 +13,7 @@ CanvasNode, CanvasEdge, CanvasDoc은 파일에 담기는 값이고, CanvasStore�
 34~47	CanvasEdge: JSON Canvas 연결선(어느 쪽에서 어느 쪽으로, 끝 모양, 색, 이름표)
 49~53	CanvasDoc: 한 캔버스의 노드들과 연결선들
 55~56	CanvasStore 설명과 클래스 선언
+57	클래스 몸통의 시작
 58~59	Folder(canvas 폴더 이름), Glyph(아이콘 글자)
 61~66	Opt: JSON 설정(들여쓰기, 한글 그대로, 빈 값은 적지 않음)
 68	IsCanvas: .canvas 파일인지
@@ -31,6 +32,7 @@ CanvasNode, CanvasEdge, CanvasDoc은 파일에 담기는 값이고, CanvasStore�
 158~161	Snap(정렬 가이드 스냅), ClickDrag(클릭으로 드래그)
 162	CanvasStore 클래스 끝
 164~165	PlotCanvasView 설명과 클래스 선언
+166	클래스 몸통의 시작
 167~199	필드: 경로, 캔버스 내용, 색, 확대와 화면 이동, 선택, 마우스 모드, 끌기 상태, 되돌리기 목록, 복사본, 저장 타이머, 글 입력칸, 노드 정보 캐시
 201~204	이벤트: 원본 열기 요청, 확대 비율 바뀜
 206~214	생성자: 캔버스 읽기
@@ -108,6 +110,7 @@ CanvasNode, CanvasEdge, CanvasDoc은 파일에 담기는 값이고, CanvasStore�
 1283~1308	Import: JSON Canvas(옵시디언 포함)를 지금 캔버스 오른쪽에 덧붙이기(작품에서 찾을 수 없는 문서는 알림)
 1309	PlotCanvasView 클래스 끝
 1311~1312	PlotCanvasPage 설명과 클래스 선언(문서 칸에 열리는 캔버스 화면)
+1313	클래스 몸통의 시작
 1314~1319	필드: 작품 폴더, 도구 줄, 버튼들, 확대 비율 글자, 색, 문서 고르는 목록
 1321~1322	View, OpenRequested
 1324~1361	생성자: 캔버스 판과 도구 줄 만들기
@@ -117,6 +120,6 @@ CanvasNode, CanvasEdge, CanvasDoc은 파일에 담기는 값이고, CanvasStore�
 1381	SyncZoom: 확대 비율 글자
 1383~1391	ApplyTheme
 1393	Save: 저장
-1395~1416	ShowMenuAt: 칸 머리 ⋯ 메뉴(내보내기, 가져오기, 되돌리기, 설정)
-1418~1475	ShowPicker: 에피소드·위키를 찾아 캔버스에 놓는 검색 목록
-1476	PlotCanvasPage 클래스 끝
+1395~1423	ShowMenuAt: 칸 머리 ⋯ 메뉴(내보내기, 가져오기, 되돌리기, 설정)
+1425~1482	ShowPicker: 에피소드·위키를 찾아 캔버스에 놓는 검색 목록
+1483	PlotCanvasPage 클래스 끝

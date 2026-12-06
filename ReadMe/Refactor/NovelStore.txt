@@ -1,4 +1,4 @@
-NovelStore.cs (768줄)
+NovelStore.cs (797줄)
 
 작품과 회차의 구조를 다루는 파일이에요. 볼트 바로 아래 폴더 하나가 작품이고, 그 폴더 바로 안의 txt 하나가 회차예요.
 회차 순서, 작품 소개, 태그, 메모, 회차 상태·유형·그룹·상세 속성, 참고 자료의 독서상태는 작품 폴더의 숨김 파일 .cafeum.json 하나에 모아 두고(읽고 쓰는 일은 JsonFile이 맡아요), 표지는 .cover.png, 글자 서식은 .cafeum-fmt 폴더의 .rtf에 따로 둬요. 순서 목록에 없는 txt는 이름의 자연 순서로 뒤에 붙어서, 탐색기에서 넣은 파일도 그대로 회차가 돼요.
@@ -10,84 +10,87 @@ NovelStore.cs (768줄)
 1~2	도구함
 4	네임스페이스
 6~11	설명과 NovelStore 클래스 선언
-13~35	Meta: .cafeum.json에 담기는 값들(소개, 순서, 태그, 메모, 회차 상태·유형·상세 속성·그룹, 참고 자료 독서상태·즐겨찾기)
-37~38	DefaultDescription: 소개를 비워 새 작품을 만들 때 적어 두는 안내 문구
-40	구분 주석(표지)
-42~44	표지 크기(400 × 600 px)와 파일 크기 상한(20MB)
-46	CoverFile: 표지 파일 경로(.cover.png)
-48~52	DeleteCover: 저장된 표지 지우기
-54~55	IsCoverSize: 표지 크기와 정확히 같은지
-57~69	LoadCover: 저장된 표지 읽기(파일을 잡고 있지 않게 복사본을 돌려줌)
-71~89	SaveCover: 고른 이미지를 400 × 600 PNG로 임시 파일을 거쳐 저장
-91~98	SaveRefState: 참고 자료의 독서상태 정하기
-100~108	ToggleRefFavorite: 참고 자료 즐겨찾기 켜고 끄기
-110~116	SaveTags: 작품 태그 저장
-118~123	SaveMemo: 작품 메모 저장
-125~135	SaveStatus: 회차 상태 정하기(null이면 자동으로 되돌림)
-137	구분 주석(에피소드 그룹)
-139	DefaultGroupName: 새 그룹의 기본 이름
-141	Groups: 그룹 이름들(보이는 순서)
-143~150	GroupOfEpisode: 회차가 속한 그룹(없는 그룹을 가리키면 그룹 밖)
-152~163	CreateGroup: 새 그룹 만들기(이름이 겹치면 뒤에 숫자)
-165~178	RenameGroup: 그룹 이름 바꾸기(속한 회차도 따라감)
-180~189	DeleteGroup: 그룹 지우기(속한 회차는 그룹 밖으로 나옴)
-191~201	SetEpisodeGroup: 회차를 그룹에 넣거나 빼기
-203~215	SyncPrologueGroup: 유형이 프롤로그인데 그룹이 없는 회차를 "프롤로그" 그룹에 넣기
-217	구분 주석(회차 상세 정보)
-219~223	EpisodeTypes(회차 유형), WriteStatusNames(집필 상태 이름), StatusKeys(저장되는 값)
-225~231	GetEpisodeType: 회차 유형(정한 적이 없으면 "일반")
-233~252	SaveEpisodeType: 회차 유형 저장(프롤로그면 "프롤로그" 그룹 맨 앞에 넣고, 다른 유형으로 바꾸면 그 그룹에서 뺌)
-254~260	GetProps: 회차 상세 속성의 복사본
-262~271	SaveProps: 회차 상세 속성 저장(비었으면 지움)
-273~283	GetWriteStatus: 집필 상태 이름(정한 적이 없으면 글이 비었으면 예정, 아니면 집필 중)
-285~289	SaveWriteStatus: 집필 상태 저장
-291~299	ContainsText: 회차 글에 이 말이 들어 있는지(작품 안 검색용)
-301	JsonOpts: 들여쓰기하고 한글을 그대로 적는 JSON 설정
-303~304	IsShown: 점으로 시작하거나 숨김·시스템 표시가 있으면 목록에서 뺌
-306~315	ListNovels: 볼트 안의 작품 폴더들(최근에 고친 작품이 앞)
-317~322	LastEdited: 폴더와 그 안 txt 중 가장 나중에 고친 시각
-324	LastEdited: 작품 경로로 부르는 쪽
-326~328	LoadMeta: .cafeum.json 읽기(없거나 못 살리면 빈 값)
-330~335	SaveMeta: .cafeum.json 저장(담아 둔 값도 버림)
-337~338	metaCache, metaGate: 읽기 전용 메타를 담아 두는 곳
-340~360	ReadOnlyMeta: 읽기만 할 때 쓰는 메타(크기와 고친 시각이 같으면 다시 읽지 않음, 읽지 못한 빈 값은 담지 않음)
-362~375	Episodes: 회차 경로들(저장한 순서대로, 나머지는 이름 순으로 뒤에)
-377~382	SaveOrder: 회차 순서 저장
-384~389	SaveDescription: 작품 소개 저장
-391~400	CreateNovel: 새 작품 폴더 만들기(같은 이름이 있으면 뒤에 숫자)
-402~412	AddEpisode: 맨 뒤에 "새 에피소드.txt" 만들기
-414~435	ForgetEpisode: 이 이름의 회차에 남은 기록(상태, 유형, 그룹, 속성, 서식 파일) 비우기
-437~438	FormatFile: 글자 서식 파일 경로(.cafeum-fmt\이름.rtf)
-440~444	DeleteFormatFile: 글자 서식 파일 지우기
-446~454	MoveKey: 이름 열쇠로 된 기록을 새 이름으로 옮기기
-456~482	RenameEpisode: 회차 이름 바꾸기(이름이 비면 거부, 기록은 한 번에 옮기고, 글자 서식 파일도 따라감)
-484~498	MoveFormatFile: 글자 서식 파일을 새 이름으로 옮기기(대소문자만 바뀐 이름이면 지우지 않음)
-500~518	FollowRename: 회차 파일 이름이 바깥(볼트 파일 트리 등)에서 같은 폴더 안에서 바뀐 뒤, 그 회차의 기록(상태, 유형, 그룹, 속성, 순서, 글자 서식)을 새 이름으로 옮기기(작품 폴더가 아니면 아무것도 만들지 않음)
-520~529	RenameNovel: 작품 폴더 이름 바꾸기(이름이 비면 거부)
-531~533	InvalidNameMessage: 쓸 수 없는 이름일 때 보여 줄 안내
-535~540	ValidName: 이름으로 쓸 수 있는지(빈 이름, 금지 글자, 앞의 점, 예약어는 안 됨)
-542~545	ReservedNames: 윈도우 예약어 목록
-547~552	IsReservedName: 예약어인지(CON.txt처럼 확장자가 붙어도 마찬가지)
-554~560	SafeName: 폴더·파일 이름으로 쓰도록 다듬기(금지 글자는 공백으로, 앞뒤 점은 떼고, 예약어는 뒤에 _)
-562~567	Unique: 같은 이름이 있으면 뒤에 (2), (3) 붙이기
-569	구분 주석(참고 자료)
-571~573	ReferenceFolder("참고 자료"), ReferenceExtensions(참고 자료로 넣을 수 있는 확장자)
-575~577	IsReferencePath: 참고 자료 폴더 안의 파일인지
-579	ReferenceDir: 참고 자료 폴더 경로
-581~591	References: 참고 자료 파일들(이름의 자연 순서)
-593~616	넣을 경로들에서 참고 자료로 쓸 수 있는 파일을 모은다. 폴더는 그 안(하위 폴더 포함)의 소설 · 만화 · PDF · 한글 문서 · 이미지를 이름 순으로 읽는다.
-618~634	AddReferences: 파일들을 참고 자료 폴더로 복사(같은 이름으로 남은 옛 독서상태·즐겨찾기는 비움)
-636~646	ForgetReference: 이 이름의 참고 자료에 남은 독서상태·즐겨찾기 기록 비우기
-648~655	ReferenceGlyph: 참고 자료 종류별 아이콘
-657	구분 주석(글자 수)
-659	charCache: 파일별로 센 글자 수를 담아 두는 곳
-661~667	ListCountWithSpaces: 목록의 글자 수에 공백을 넣을지(바꾸면 센 값을 모두 버림)
-669~690	CountChars: 회차의 글자 수(크기와 고친 시각이 같으면 담아 둔 값을 씀)
-692~700	Ago: "방금", "N분 전", "N일 전" 같은 표시
-702~712	UiFontFamily: 화면 글꼴(Noto Sans KR이 있으면 그것, 없으면 맑은 고딕)
-713	NovelStore 클래스 끝
-715~716	NovelInputDialog 설명과 클래스 선언
-718~719	필드: 첫째 칸(이름), 둘째 칸(소개, 없을 수 있음)
-721~722	FirstValue, SecondValue: 입력한 값(앞뒤 공백 뺌)
-724~767	생성자: 창 모양, 입력 칸과 확인·취소 버튼, 이름이 쓸 수 없는 이름이면 안내하고 닫지 않기, 테마 입히기
-768	NovelInputDialog 클래스 끝
+12	클래스 몸통의 시작
+13~39	Meta: .cafeum.json에 담기는 값들(소개, 순서, 태그, 메모, 회차 상태·유형·상세 속성·그룹, 참고 자료 독서상태·즐겨찾기)
+41~42	DefaultDescription: 소개를 비워 새 작품을 만들 때 적어 두는 안내 문구
+44	구분 주석(표지)
+46~48	표지 크기(400 × 600 px)와 파일 크기 상한(20MB)
+50	CoverFile: 표지 파일 경로(.cover.png)
+52~56	DeleteCover: 저장된 표지 지우기
+58~59	IsCoverSize: 표지 크기와 정확히 같은지
+61~73	LoadCover: 저장된 표지 읽기(파일을 잡고 있지 않게 복사본을 돌려줌)
+75~95	SaveCover: 고른 이미지를 400 × 600 PNG로 임시 파일을 거쳐 저장
+97~104	SaveRefState: 참고 자료의 독서상태 정하기
+106~127	LoanOrigin: 이 참고 자료가 도서관에서 빌린 것이면 원래 목록 이름(목록 밖이면 빈 글자), 아니면 null. (함께: SetLoan · ClearLoan · ReleaseReference)
+129~137	ToggleRefFavorite: 참고 자료 즐겨찾기 켜고 끄기
+139~145	SaveTags: 작품 태그 저장
+147~152	SaveMemo: 작품 메모 저장
+154~164	SaveStatus: 회차 상태 정하기(null이면 자동으로 되돌림)
+166	구분 주석(에피소드 그룹)
+168	DefaultGroupName: 새 그룹의 기본 이름
+170	Groups: 그룹 이름들(보이는 순서)
+172~179	GroupOfEpisode: 회차가 속한 그룹(없는 그룹을 가리키면 그룹 밖)
+181~192	CreateGroup: 새 그룹 만들기(이름이 겹치면 뒤에 숫자)
+194~207	RenameGroup: 그룹 이름 바꾸기(속한 회차도 따라감)
+209~218	DeleteGroup: 그룹 지우기(속한 회차는 그룹 밖으로 나옴)
+220~230	SetEpisodeGroup: 회차를 그룹에 넣거나 빼기
+232~244	SyncPrologueGroup: 유형이 프롤로그인데 그룹이 없는 회차를 "프롤로그" 그룹에 넣기
+246	구분 주석(회차 상세 정보)
+248~252	EpisodeTypes(회차 유형), WriteStatusNames(집필 상태 이름), StatusKeys(저장되는 값)
+254~260	GetEpisodeType: 회차 유형(정한 적이 없으면 "일반")
+262~281	SaveEpisodeType: 회차 유형 저장(프롤로그면 "프롤로그" 그룹 맨 앞에 넣고, 다른 유형으로 바꾸면 그 그룹에서 뺌)
+283~289	GetProps: 회차 상세 속성의 복사본
+291~300	SaveProps: 회차 상세 속성 저장(비었으면 지움)
+302~312	GetWriteStatus: 집필 상태 이름(정한 적이 없으면 글이 비었으면 예정, 아니면 집필 중)
+314~318	SaveWriteStatus: 집필 상태 저장
+320~328	ContainsText: 회차 글에 이 말이 들어 있는지(작품 안 검색용)
+330	JsonOpts: 들여쓰기하고 한글을 그대로 적는 JSON 설정
+332~333	IsShown: 점으로 시작하거나 숨김·시스템 표시가 있으면 목록에서 뺌
+335~344	ListNovels: 볼트 안의 작품 폴더들(최근에 고친 작품이 앞)
+346~351	LastEdited: 폴더와 그 안 txt 중 가장 나중에 고친 시각
+353	LastEdited: 작품 경로로 부르는 쪽
+355~357	LoadMeta: .cafeum.json 읽기(없거나 못 살리면 빈 값)
+359~364	SaveMeta: .cafeum.json 저장(담아 둔 값도 버림)
+366~367	metaCache, metaGate: 읽기 전용 메타를 담아 두는 곳
+369~389	ReadOnlyMeta: 읽기만 할 때 쓰는 메타(크기와 고친 시각이 같으면 다시 읽지 않음, 읽지 못한 빈 값은 담지 않음)
+391~404	Episodes: 회차 경로들(저장한 순서대로, 나머지는 이름 순으로 뒤에)
+406~411	SaveOrder: 회차 순서 저장
+413~418	SaveDescription: 작품 소개 저장
+420~429	CreateNovel: 새 작품 폴더 만들기(같은 이름이 있으면 뒤에 숫자)
+431~441	AddEpisode: 맨 뒤에 "새 에피소드.txt" 만들기
+443~464	ForgetEpisode: 이 이름의 회차에 남은 기록(상태, 유형, 그룹, 속성, 서식 파일) 비우기
+466~467	FormatFile: 글자 서식 파일 경로(.cafeum-fmt\이름.rtf)
+469~473	DeleteFormatFile: 글자 서식 파일 지우기
+475~483	MoveKey: 이름 열쇠로 된 기록을 새 이름으로 옮기기
+485~511	RenameEpisode: 회차 이름 바꾸기(이름이 비면 거부, 기록은 한 번에 옮기고, 글자 서식 파일도 따라감)
+513~527	MoveFormatFile: 글자 서식 파일을 새 이름으로 옮기기(대소문자만 바뀐 이름이면 지우지 않음)
+529~547	FollowRename: 회차 파일 이름이 바깥(볼트 파일 트리 등)에서 같은 폴더 안에서 바뀐 뒤, 그 회차의 기록(상태, 유형, 그룹, 속성, 순서, 글자 서식)을 새 이름으로 옮기기(작품 폴더가 아니면 아무것도 만들지 않음)
+549~558	RenameNovel: 작품 폴더 이름 바꾸기(이름이 비면 거부)
+560~562	InvalidNameMessage: 쓸 수 없는 이름일 때 보여 줄 안내
+564~569	ValidName: 이름으로 쓸 수 있는지(빈 이름, 금지 글자, 앞의 점, 예약어는 안 됨)
+571~574	ReservedNames: 윈도우 예약어 목록
+576~581	IsReservedName: 예약어인지(CON.txt처럼 확장자가 붙어도 마찬가지)
+583~589	SafeName: 폴더·파일 이름으로 쓰도록 다듬기(금지 글자는 공백으로, 앞뒤 점은 떼고, 예약어는 뒤에 _)
+591~596	Unique: 같은 이름이 있으면 뒤에 (2), (3) 붙이기
+598	구분 주석(참고 자료)
+600~602	ReferenceFolder("참고 자료"), ReferenceExtensions(참고 자료로 넣을 수 있는 확장자)
+604~606	IsReferencePath: 참고 자료 폴더 안의 파일인지
+608	ReferenceDir: 참고 자료 폴더 경로
+610~620	References: 참고 자료 파일들(이름의 자연 순서)
+622~645	넣을 경로들에서 참고 자료로 쓸 수 있는 파일을 모은다. 폴더는 그 안(하위 폴더 포함)의 소설 · 만화 · PDF · 한글 문서 · 이미지를 이름 순으로 읽는다.
+647~663	AddReferences: 파일들을 참고 자료 폴더로 복사(같은 이름으로 남은 옛 독서상태·즐겨찾기는 비움)
+665~675	ForgetReference: 이 이름의 참고 자료에 남은 독서상태·즐겨찾기 기록 비우기
+677~684	ReferenceGlyph: 참고 자료 종류별 아이콘
+686	구분 주석(글자 수)
+688	charCache: 파일별로 센 글자 수를 담아 두는 곳
+690~696	ListCountWithSpaces: 목록의 글자 수에 공백을 넣을지(바꾸면 센 값을 모두 버림)
+698~719	CountChars: 회차의 글자 수(크기와 고친 시각이 같으면 담아 둔 값을 씀)
+721~729	Ago: "방금", "N분 전", "N일 전" 같은 표시
+731~741	UiFontFamily: 화면 글꼴(Noto Sans KR이 있으면 그것, 없으면 맑은 고딕)
+742	NovelStore 클래스 끝
+744~745	NovelInputDialog 설명과 클래스 선언
+746	클래스 몸통의 시작
+747~748	필드: 첫째 칸(이름), 둘째 칸(소개, 없을 수 있음)
+750~751	FirstValue, SecondValue: 입력한 값(앞뒤 공백 뺌)
+753~796	생성자: 창 모양, 입력 칸과 확인·취소 버튼, 이름이 쓸 수 없는 이름이면 안내하고 닫지 않기, 테마 입히기
+797	NovelInputDialog 클래스 끝

@@ -1,4 +1,4 @@
-EpisodePanel.cs (3068줄)
+EpisodePanel.cs (3061줄)
 
 작품의 회차, 위키 문서, 참고 자료를 목록으로 보여 주는 파일이에요. 한 파일에 클래스 여덟 개가 들어 있어요.
 EpisodePanel은 워크스페이스 왼쪽 "파일 트리" 칸 전체이고, 맨 위 작품 카드(NovelCard)와 그 밑 목록(NovelTreeView)을 묶어요. 회차를 만들고 지우고 이름을 바꾸는 일, 그룹 만들기, 참고 자료 넣기와 정렬, 오른쪽 클릭 메뉴가 여기서 일어나고, 실제 파일과 기록은 NovelStore에 맡겨요. 문서를 열거나 닫는 일은 이벤트로 워크스페이스에 알려요.
@@ -10,6 +10,7 @@ NovelOverview는 칸이 비었을 때 보이는 작품 화면이에요. 표지, 
 4	네임스페이스
 6~12	EpisodePanel 설명
 13	EpisodePanel 클래스 선언
+14	클래스 몸통의 시작
 15~20	필드: 작품 카드, 목록, 볼트 파일 보기, 2초 타이머, 색, 지금 쪽(0 = 작품 나무, 2 = 볼트 파일)
 22	NovelPath: 지금 연 작품 폴더
 23~51	이벤트: 뒤로, 작품 카드 눌림, 열기, 옆 칸에 열기, PIP, 경로가 바뀔 예정, 위키 열기, 캔버스, 끌기·놓기, 이름 바뀜, 다시 읽음
@@ -30,179 +31,187 @@ NovelOverview는 칸이 비었을 때 보이는 작품 화면이에요. 표지, 
 164~183	SortRefPaths: 참고 자료를 고른 열로 정렬(파일명, 형식, 크기, 수정일, 독서상태, 즐겨찾기)
 185~203	ShowRefSortMenu: 정렬 목록(같은 항목을 다시 고르면 오름·내림)
 205~211	ReloadRefs: 참고 자료 다시 읽기
-213~250	AddReferences: 파일 고르는 창으로 참고 자료 넣기
-252~270	AddReferenceFiles: 파일들을 참고 자료로 넣기(끌어다 놓아도 여기로, 못 넣는 파일은 알림)
-272~289	ShowRefMenu: 참고 자료 오른쪽 클릭 메뉴(열기, PIP, 탐색기, 휴지통)
-291~298	RefreshCounts: 글자 수 다시 세고 바뀌었으면 알리기
-300~302	MarkCurrent, MarkWiki: 지금 보는 문서를 나무에서 짚어 두기
-304	구분 주석(만들기·메뉴)
-306~309	GroupNames, GroupMap, episodeTypes: 그룹 이름들, 회차 → 그룹 표, 회차 → 유형 표
-311~322	LoadGroups: .cafeum.json에서 그룹과 유형 읽기
-324~331	CreateGroup: 새 에피소드 그룹 만들기
-333~335	SnapPathOf: 끌어 놓은 줄이 그룹 줄이면 그 그룹의 캔버스 경로로
-337~338	RequestCanvas: 그룹의 캔버스 열어 달라고 알리기
-340~371	ShowGroupMenu: 그룹 오른쪽 클릭 메뉴(새 에피소드, 이름 바꾸기, 그룹 지우기)
-373	addDropDown: 에피소드 줄 + 목록
-375~392	ShowAddDropDown: + 를 누르면 뜨는 [에피소드 | 새 에피소드 그룹] 목록
-394~405	AddEpisode: 새 회차를 만들고 바로 열기(그룹이 정해졌으면 그 그룹에)
-407~415	CreateWiki: 새 위키 문서 만들고 열기
-417	menu: 지금 떠 있는 오른쪽 클릭 메뉴
-420~434	ShowEpisodeMenu: 회차 오른쪽 클릭 메뉴(열기, PIP, 이름 바꾸기, 탐색기, 휴지통)
-436~444	Move: 회차를 위나 아래로 한 칸 옮기기
-447~460	CreateWikiClass (메서드)
-462	folderMenu
-464~479	분류 이름을 바꾼다. 그 분류를 쓰던 문서는 열려 있으면 저장하고 닫았다가 바꾼 뒤 다시 연다(옛 분류가 다시 저장되지 않게).
-481~497	분류 폴더를 우클릭했을 때: 하위 분류 만들기 · 이름 바꾸기 · 분류 지우기.
-499~513	바로 열려서 속성 · 본문을 채울 수 있다. category · cls는 마인드맵 점 위 [틀 만들기]에서 온 미리 채울 대분류 · 분류.
-515~533	파일 트리 [위키 문서 +]: 에피소드 [+]와 같은 아이콘 목록(문서 · 분류 · 템플릿).
-535~544	대분류(카테고리) 줄을 우클릭했을 때: 그 대분류에 분류 만들기.
-546~570	문서 우클릭 메뉴의 [분류에 넣기]: 이 작품의 분류(폴더)들이 체크 목록으로 나온다. 여러 분류에 넣을 수 있고, 체크를 끄면 그 분류에서 빠진다.
-572~573	문서를 분류(폴더)에 넣거나 뺀다. 열려 있던 문서 칸은 저장하고 닫았다가 바꾼 뒤 다시 연다.
-575~588	위키 문서 하나를 고친다(열려 있던 문서 칸은 저장하고 닫았다가 고친 뒤 다시 연다).
-590~597	만들어 둔 분류의 요약 · 대분류 · 상위 분류를 고친다(null은 그대로).
-599~615	문서의 분류를 바꾼다: remove 분류에서 빼고(null이면 안 뺀다) add 분류에 넣는다(null이면 안 넣는다). removeAll이면 모든 분류에서 뺀다.
-617~642	ShowWikiMenu: 위키 오른쪽 클릭 메뉴
-644	RenameEpisodeTo: 바깥(문서 머리의 제목 편집)에서 이름 바꾸기
-646~651	Rename: 이름 입력 창을 열어 이름 바꾸기
-653~668	DoRename: 이름 바꾸기(열린 문서 칸을 닫았다가 새 이름으로 다시 열고, 실패하면 원래 이름으로 다시 열기)
-670~681	Delete: 확인 뒤 회차를 휴지통으로 보내고 순서 저장
-683	Warn: 경고 창
-685~749	NovelCard: 파일 트리 맨 위 작품 카드(표지, 제목, N편 · 위키 M)
-688~693	NovelCard 필드와 Clicked 이벤트
-695~699	NovelCard 생성자
-700~712	NovelCard 작은 함수들: 크기, 색, 제목, 표지, 통계, 높이, 마우스
-714~748	NovelCard.OnPaint: 카드 그리기
-750	EpisodePanel 클래스 끝
-752~755	NovelTreeView 설명
-756	NovelTreeView 클래스 선언
-758~759	Kind(줄 종류), Row(한 줄의 값)
-761~782	필드: 스크롤, 줄들, 그룹·유형·회차·위키·참고 자료, 글자 수, 접힌 묶음, 마우스 올림, 끌기 상태
-785~812	이벤트: 회차·위키·참고 자료 선택, 추가 요청, 메뉴 요청, 끌기·놓기, 순서·그룹 바뀜, 파일 놓기
-814~824	생성자: 글꼴, 스크롤, 끌어다 놓기 받기
-826~831	Current, SetPalette, ApplyFont, SetRefs
-833~835	S, RowH(줄 높이), Offset(스크롤 위치)
-837~856	SetEpisodes, SetTypes, SetGroups, SetWiki: 목록 받아 두기
-858~870	RefreshCounts: 회차 글자 수 다시 세기
-872~933	Rebuild: 보일 줄 만들기(그룹 밖 회차 → 그룹 줄과 그 회차들, 위키 분류, 참고 자료)
-935~944	ContentHeight, SyncScroll: 내용 높이와 스크롤바
-946	OnResize
-948~971	IndexAt, RowTop, Width0, PlusRect, CanvasRect, SortRect: 줄과 버튼 자리 계산
-973~978	OnMouseWheel: 휠 스크롤
-980~1019	OnMouseMove: 끌기 처리와 마우스 올린 줄·버튼 표시
-1021~1035	DropAt: 순서 바꾸기에서 놓을 자리 정하기
-1037~1044	EndReorder: 순서 바꾸기 끝내기
-1046~1049	OnLeave, OnVisibleChanged, OnMouseLeave
-1051~1061	OnMouseDown: 끌 줄 정하기
-1063~1070	OnKeyDown: Esc로 끌기 그만두기
-1072~1173	OnMouseUp: 놓기(순서·그룹 바꾸기 또는 문서 칸에 열기), 클릭(열기, 접기, +, 정렬, 캔버스), 오른쪽 클릭 메뉴
-1175~1342	OnPaint: 구역 머리, 회차, 그룹, 위키 분류와 문서, 참고 자료, 놓을 자리 표시선 그리기
-1343	NovelTreeView 클래스 끝
-1345~1350	EpisodeList 설명
-1351	EpisodeList 클래스 선언
-1353~1354	RowKind, Row
-1356~1374	필드: 회차 경로들, 줄들, 글자 수, 스크롤, 끌기와 놓을 자리, 그룹·상태·유형·시각 표, 상태 뱃지 자리
-1376~1387	Paths와 이벤트: 회차 선택, 순서·그룹 바뀜, 메뉴, 머리줄 정렬, 상태 뱃지 눌림, 캔버스
-1389~1395	생성자
-1397~1427	속성: Current, ReorderMode(순서 관리), ShowEmptyGroups, SortMode와 SortDescending(보기 정렬), Compact(간단히 보기), EmptyText
-1429~1430	SetSort: 정렬 기준 정하기
-1432~1444	ApplySort: 이름, 글자 수, 고친 때로 정렬(보기만 바꾸고 저장된 순서는 건드리지 않음)
-1446~1449	Surface, SetPalette, ApplyFont
-1451~1462	S와 줄 높이, 머리줄 높이, 보이는 높이, PreferredHeight(전체를 펼치는 데 필요한 높이)
-1464~1473	StatusNames, StatusOf: 집필 상태 네 가지와 지금 상태(정한 적이 없으면 글자 수로 자동)
-1475~1490	SetStatuses, SetTypes, TypeOf: 상태·유형 표 받아 두기
-1492~1499	SetGroups: 그룹 표 받아 두기
-1501~1511	TimesOf, ReadTimes: 만든 때·고친 때(담아 두고 씀)
-1513~1520	SetPaths: 회차 경로 목록 넣기
-1522~1523	collapsed: 접어 둔 그룹
-1525~1541	Rebuild: 보일 줄 만들기(그룹 밖 회차 → 그룹 줄과 그 회차들, 번호는 000부터)
-1543~1558	RefreshCounts: 글자 수와 시각 다시 읽기
-1560~1567	Move: 한 칸 옮기기
-1569~1584	SyncScroll: 스크롤바 맞추기
-1586	OnResize
-1588~1603	RowTop, IndexAt: 줄 자리 계산
-1605~1616	DropTargetAt: 끌다가 놓을 자리 정하기
-1618	EpisodeRowIndices
-1620~1626	OnMouseWheel
-1628~1650	열 자리와 머리줄 칸(ColEdited, ColCreated, ColSize, ListWidth, HeaderCell, HeaderColAt)
-1652	구분 주석(마우스)
-1654~1665	GroupCanvasRect와 캔버스 버튼 상태·이벤트
-1667~1688	OnMouseMove
-1690	OnMouseLeave
-1692~1702	OnMouseDown
-1704~1768	OnMouseUp: 머리줄 정렬, 상태 뱃지, 캔버스, 그룹 접기, 끌어 놓기, 회차 열기
-1770	구분 주석(그리기)
-1772~1928	OnPaint: 머리줄, 그룹 줄, 회차 줄(번호·제목·상태 뱃지·크기·고친 때), 놓을 자리 표시선
-1929	EpisodeList 클래스 끝
-1931~1936	NovelOverview 설명
-1937	NovelOverview 클래스 선언
-1939~1968	필드: 파일 트리 패널, 머리, 쪽 스크롤, 라벨, 태그, 표지, 버튼들, 검색, 메모 칸, 타이머, 목록 셋, 탭, 검색어, memoDir(메모 칸의 글이 속한 작품)
-1971~1978	이벤트: 열기, 위키 열기, 참고 자료 열기, 삭제, 이름 바꾸기(제목 오른쪽 환경설정 버튼의 SettingsRequested는 1615~1616)
-1980~2088	생성자: 라벨, 버튼, 탭, 검색, 목록 셋과 메모 칸을 만들고 이벤트 잇기
-2090~2093	S, AvailWidth, ColumnWidth, ColumnLeft: 폭 계산
-2095~2168	LayoutHead: 머리 배치(표지, 제목, 태그, 소개, 버튼, 탭 줄, 도구 줄)
-2170~2178	BodyHeight: 탭마다 본문 높이
-2180~2181	위키 보기가 쓰는 폭: 표 · 마인드맵은 쪽 전체 폭, 나머지는 본문 칸 폭.
-2183~2214	LayoutPage: 머리와 본문을 쪽 스크롤만큼 올려서 놓기
-2216~2231	OnMouseWheel, OnLayout
-2233~2254	ApplyTheme: 색 입히기
-2256~2261	UpdateDescStyle: 소개가 비었을 때 연한 글씨
-2263~2285	Sync: 왼쪽 패널과 같은 내용으로 맞추기(작품이 바뀌면 이전 작품의 메모를 먼저 저장하고 새 메모로 바꿈)
-2287	구분 주석(탭·검색)
-2289~2290	SetWikiMode: 에피소드·위키 탭 전환
-2291	ShowMemoTab (메서드)
-2293~2334	SetTab: 탭 바꾸기(메모 저장, 보일 목록과 버튼 이름 바꾸기)
-2336~2347	FilteredRefs, FilteredWiki: 검색어에 맞는 참고 자료·위키
-2351~2381	ApplyQuery: 소설 내 검색(제목과 글 속 말로 찾기)
-2383	구분 주석(정렬·목록 설정)
-2385~2404	OnHeaderSort, ApplyListMode, ApplySort: 머리줄 정렬과 순서 관리 모드
-2406	구분 주석(소개·태그·상태·메모)
-2408~2411	newMenu, wikiMenu: 떠 있는 목록
-2413~2429	ShowWikiMenu: [새 위키 문서] 목록(문서, 분류, 템플릿)
-2431~2435	ShowNewMenu: [새 편 쓰기] 목록 열기(실패하면 알림)
-2437~2452	ShowNewMenuCore: [에피소드 | 새 에피소드 그룹] 목록 만들기
-2454~2470	OpenInfo: 기본 정보 창(제목, 소개, 표지)을 열고 저장(저장 중 오류는 알림, 제목이 바뀌면 이름 바꾸기 요청)
-2472~2481	AddTagText: 태그 하나 저장
-2483~2489	RemoveTag: 태그 지우기
-2491~2501	ChangeRefState: 참고 자료 독서상태를 한 단계 넘기기
-2503~2508	ReloadRefMeta: 독서상태·즐겨찾기 다시 읽기
-2510~2517	CycleStatus: 집필 상태를 한 단계 넘기기
-2518	NovelOverview 클래스 끝
-2520~2525	TagStrip 설명과 클래스 선언(태그 칩 줄)
-2527~2543	필드와 이벤트: 색, 태그, 칩 자리, 입력칸, 입력 중 여부, 추가 버튼 자리, 지우기·제출 알림
-2545~2565	생성자: 입력칸 만들기(Enter로 태그 제출, Esc로 끝)
-2567~2574	FinishOnClickAway: 입력칸 밖을 누르면 끝내고 적던 태그는 살리기
-2576~2590	ClickAwayFilter: 입력 중에만 켜 두는 창 전체 클릭 감시
-2592~2596	Dispose: 입력 중에 사라져도 클릭 감시를 풀기
-2598~2608	S, SetPalette, SetTags
-2610~2632	BeginEdit, EndEdit: 입력칸 켜고 끄기(클릭 감시 걸고 풀기)
-2634~2656	ChipH, FitHeight: 칩을 이 폭에 늘어놓고 필요한 높이 알려 주기
-2658~2665	XRect, XIndexAt: 칩의 지우기(×) 자리
-2667~2676	OnMouseMove, OnMouseLeave
-2678~2699	OnMouseUp: ×로 지우기, [새 태그 추가] 누르기, 오른쪽 클릭 지우기 메뉴
-2701~2742	OnPaint: 칩과 [새 태그 추가 +] 그리기
-2743	TagStrip 클래스 끝
-2745~2750	CoverBox 설명과 클래스 선언(작품 화면 표지 사진)
-2751~2756	필드와 Clicked
-2758~2764	생성자
-2766~2767	S, SetPalette
-2769~2780	LoadFor: 표지 읽기(파일 크기와 고친 시각이 같으면 다시 읽지 않음)
-2782~2785	마우스와 Dispose
-2787~2814	OnPaint: 표지 그림 또는 "그림이 아직 준비되지 못했어요" 그리기
-2815	CoverBox 클래스 끝
-2817~2824	RefList 설명과 클래스 선언(참고자료 탭 목록)
-2825	StateNames: 독서상태 이름(안 읽음, 읽는 중, 완독)
-2827~2836	필드: 파일들, 크기·고친 때, 독서상태·즐겨찾기 표, 뱃지·별 자리, 색, 정렬
-2838~2841	이벤트: 선택, 메뉴, 독서상태 눌림, 즐겨찾기 눌림
-2843~2847	생성자
-2849~2854	S, 줄 높이, 머리줄 높이, PreferredHeight, SetPalette
-2856~2865	SetMeta: 독서상태·즐겨찾기 표 받아 두기
-2867~2876	SetFiles: 파일 목록과 크기·고친 때 읽기
-2878~2879	StateOf, IsFav
-2881~2889	Kind: 파일 종류 이름(만화, PDF, 이미지, 전자책, 한글 문서, 소설)
-2891~2905	Sorted: 고른 열로 정렬
-2907~2915	열 자리(ColFav ~ ColKind, NameLeft, Wide): 좁으면 형식·크기 열을 숨김
-2917~2933	HeaderCell, ColVisible, HeaderColAt, IndexAt
-2935~2944	OnMouseMove, OnMouseLeave
-2946~2966	OnMouseUp: 머리줄 정렬, 독서상태 뱃지, 즐겨찾기 별, 열기, 메뉴
-2968~3067	OnPaint: 줄(아이콘, 이름, 형식, 크기, 고친 때, 독서상태 뱃지, 별)과 머리줄
-3068	RefList 클래스 끝
+213~224	AddReferences: 파일 고르는 창으로 참고 자료 넣기
+226~244	AddReferenceFiles: 파일들을 참고 자료로 넣기(끌어다 놓아도 여기로, 못 넣는 파일은 알림)
+246~272	ShowRefMenu: 참고 자료 오른쪽 클릭 메뉴(열기, PIP, 탐색기, 휴지통)
+274~281	RefreshCounts: 글자 수 다시 세고 바뀌었으면 알리기
+283~285	MarkCurrent, MarkWiki: 지금 보는 문서를 나무에서 짚어 두기
+287	구분 주석(만들기·메뉴)
+289~292	GroupNames, GroupMap, episodeTypes: 그룹 이름들, 회차 → 그룹 표, 회차 → 유형 표
+294~305	LoadGroups: .cafeum.json에서 그룹과 유형 읽기
+307~314	CreateGroup: 새 에피소드 그룹 만들기
+316~318	SnapPathOf: 끌어 놓은 줄이 그룹 줄이면 그 그룹의 캔버스 경로로
+320~321	RequestCanvas: 그룹의 캔버스 열어 달라고 알리기
+323~354	ShowGroupMenu: 그룹 오른쪽 클릭 메뉴(새 에피소드, 이름 바꾸기, 그룹 지우기)
+356	addDropDown: 에피소드 줄 + 목록
+358~375	ShowAddDropDown: + 를 누르면 뜨는 [에피소드 | 새 에피소드 그룹] 목록
+377~388	AddEpisode: 새 회차를 만들고 바로 열기(그룹이 정해졌으면 그 그룹에)
+390~398	CreateWiki: 새 위키 문서 만들고 열기
+400	menu: 지금 떠 있는 오른쪽 클릭 메뉴
+403~417	ShowEpisodeMenu: 회차 오른쪽 클릭 메뉴(열기, PIP, 이름 바꾸기, 탐색기, 휴지통)
+419~427	Move: 회차를 위나 아래로 한 칸 옮기기
+430~443	CreateWikiClass (메서드)
+445	folderMenu
+447~462	분류 이름을 바꾼다. 그 분류를 쓰던 문서는 열려 있으면 저장하고 닫았다가 바꾼 뒤 다시 연다(옛 분류가 다시 저장되지 않게).
+464~480	분류 폴더를 우클릭했을 때: 하위 분류 만들기 · 이름 바꾸기 · 분류 지우기.
+482~496	바로 열려서 속성 · 본문을 채울 수 있다. category · cls는 마인드맵 점 위 [틀 만들기]에서 온 미리 채울 대분류 · 분류.
+498~516	파일 트리 [위키 문서 +]: 에피소드 [+]와 같은 아이콘 목록(문서 · 분류 · 템플릿).
+518~527	대분류(카테고리) 줄을 우클릭했을 때: 그 대분류에 분류 만들기.
+529~553	문서 우클릭 메뉴의 [분류에 넣기]: 이 작품의 분류(폴더)들이 체크 목록으로 나온다. 여러 분류에 넣을 수 있고, 체크를 끄면 그 분류에서 빠진다.
+555~556	문서를 분류(폴더)에 넣거나 뺀다. 열려 있던 문서 칸은 저장하고 닫았다가 바꾼 뒤 다시 연다.
+558~571	위키 문서 하나를 고친다(열려 있던 문서 칸은 저장하고 닫았다가 고친 뒤 다시 연다).
+573~580	만들어 둔 분류의 요약 · 대분류 · 상위 분류를 고친다(null은 그대로).
+582~598	문서의 분류를 바꾼다: remove 분류에서 빼고(null이면 안 뺀다) add 분류에 넣는다(null이면 안 넣는다). removeAll이면 모든 분류에서 뺀다.
+600~625	ShowWikiMenu: 위키 오른쪽 클릭 메뉴
+627	RenameEpisodeTo: 바깥(문서 머리의 제목 편집)에서 이름 바꾸기
+629~634	Rename: 이름 입력 창을 열어 이름 바꾸기
+636~651	DoRename: 이름 바꾸기(열린 문서 칸을 닫았다가 새 이름으로 다시 열고, 실패하면 원래 이름으로 다시 열기)
+653~664	Delete: 확인 뒤 회차를 휴지통으로 보내고 순서 저장
+666	Warn: 경고 창
+668~732	NovelCard: 파일 트리 맨 위 작품 카드(표지, 제목, N편 · 위키 M)
+671~676	NovelCard 필드와 Clicked 이벤트
+678~682	NovelCard 생성자
+683~695	NovelCard 작은 함수들: 크기, 색, 제목, 표지, 통계, 높이, 마우스
+697~731	NovelCard.OnPaint: 카드 그리기
+733	EpisodePanel 클래스 끝
+735~738	NovelTreeView 설명
+739	NovelTreeView 클래스 선언
+740	클래스 몸통의 시작
+741~742	Kind(줄 종류), Row(한 줄의 값)
+744~765	필드: 스크롤, 줄들, 그룹·유형·회차·위키·참고 자료, 글자 수, 접힌 묶음, 마우스 올림, 끌기 상태
+766	필드: folderDrop
+768~795	이벤트: 회차·위키·참고 자료 선택, 추가 요청, 메뉴 요청, 끌기·놓기, 순서·그룹 바뀜, 파일 놓기
+797~807	생성자: 글꼴, 스크롤, 끌어다 놓기 받기
+809~814	Current, SetPalette, ApplyFont, SetRefs
+816~818	S, RowH(줄 높이), Offset(스크롤 위치)
+820~839	SetEpisodes, SetTypes, SetGroups, SetWiki: 목록 받아 두기
+841~853	RefreshCounts: 회차 글자 수 다시 세기
+855~916	Rebuild: 보일 줄 만들기(그룹 밖 회차 → 그룹 줄과 그 회차들, 위키 분류, 참고 자료)
+918~927	ContentHeight, SyncScroll: 내용 높이와 스크롤바
+929	OnResize
+931~954	IndexAt, RowTop, Width0, PlusRect, CanvasRect, SortRect: 줄과 버튼 자리 계산
+956~961	OnMouseWheel: 휠 스크롤
+963~1002	OnMouseMove: 끌기 처리와 마우스 올린 줄·버튼 표시
+1004~1018	DropAt: 순서 바꾸기에서 놓을 자리 정하기
+1020~1027	EndReorder: 순서 바꾸기 끝내기
+1029~1032	OnLeave, OnVisibleChanged, OnMouseLeave
+1034~1044	OnMouseDown: 끌 줄 정하기
+1046~1053	OnKeyDown: Esc로 끌기 그만두기
+1055~1156	OnMouseUp: 놓기(순서·그룹 바꾸기 또는 문서 칸에 열기), 클릭(열기, 접기, +, 정렬, 캔버스), 오른쪽 클릭 메뉴
+1158~1325	OnPaint: 구역 머리, 회차, 그룹, 위키 분류와 문서, 참고 자료, 놓을 자리 표시선 그리기
+1326	NovelTreeView 클래스 끝
+1328~1333	EpisodeList 설명
+1334	EpisodeList 클래스 선언
+1335	클래스 몸통의 시작
+1336~1337	RowKind, Row
+1339~1357	필드: 회차 경로들, 줄들, 글자 수, 스크롤, 끌기와 놓을 자리, 그룹·상태·유형·시각 표, 상태 뱃지 자리
+1359~1370	Paths와 이벤트: 회차 선택, 순서·그룹 바뀜, 메뉴, 머리줄 정렬, 상태 뱃지 눌림, 캔버스
+1372~1378	생성자
+1380~1410	속성: Current, ReorderMode(순서 관리), ShowEmptyGroups, SortMode와 SortDescending(보기 정렬), Compact(간단히 보기), EmptyText
+1412~1413	SetSort: 정렬 기준 정하기
+1415~1427	ApplySort: 이름, 글자 수, 고친 때로 정렬(보기만 바꾸고 저장된 순서는 건드리지 않음)
+1429~1432	Surface, SetPalette, ApplyFont
+1434~1445	S와 줄 높이, 머리줄 높이, 보이는 높이, PreferredHeight(전체를 펼치는 데 필요한 높이)
+1447~1456	StatusNames, StatusOf: 집필 상태 네 가지와 지금 상태(정한 적이 없으면 글자 수로 자동)
+1458~1473	SetStatuses, SetTypes, TypeOf: 상태·유형 표 받아 두기
+1475~1482	SetGroups: 그룹 표 받아 두기
+1484~1494	TimesOf, ReadTimes: 만든 때·고친 때(담아 두고 씀)
+1496~1503	SetPaths: 회차 경로 목록 넣기
+1505~1506	collapsed: 접어 둔 그룹
+1508~1524	Rebuild: 보일 줄 만들기(그룹 밖 회차 → 그룹 줄과 그 회차들, 번호는 000부터)
+1526~1541	RefreshCounts: 글자 수와 시각 다시 읽기
+1543~1550	Move: 한 칸 옮기기
+1552~1567	SyncScroll: 스크롤바 맞추기
+1569	OnResize
+1571~1586	RowTop, IndexAt: 줄 자리 계산
+1588~1599	DropTargetAt: 끌다가 놓을 자리 정하기
+1601	EpisodeRowIndices
+1603~1609	OnMouseWheel
+1611~1633	열 자리와 머리줄 칸(ColEdited, ColCreated, ColSize, ListWidth, HeaderCell, HeaderColAt)
+1635	구분 주석(마우스)
+1637~1648	GroupCanvasRect와 캔버스 버튼 상태·이벤트
+1650~1671	OnMouseMove
+1673	OnMouseLeave
+1675~1685	OnMouseDown
+1687~1751	OnMouseUp: 머리줄 정렬, 상태 뱃지, 캔버스, 그룹 접기, 끌어 놓기, 회차 열기
+1753	구분 주석(그리기)
+1755~1911	OnPaint: 머리줄, 그룹 줄, 회차 줄(번호·제목·상태 뱃지·크기·고친 때), 놓을 자리 표시선
+1912	EpisodeList 클래스 끝
+1914~1919	NovelOverview 설명
+1920	NovelOverview 클래스 선언
+1921	클래스 몸통의 시작
+1922~1952	필드: 파일 트리 패널, 머리, 쪽 스크롤, 라벨, 태그, 표지, 버튼들, 검색, 메모 칸, 타이머, 목록 셋, 탭, 검색어, memoDir(메모 칸의 글이 속한 작품)
+1953	필드: palette
+1955~1962	이벤트: 열기, 위키 열기, 참고 자료 열기, 삭제, 이름 바꾸기(제목 오른쪽 환경설정 버튼의 SettingsRequested는 1615~1616)
+1964~2072	생성자: 라벨, 버튼, 탭, 검색, 목록 셋과 메모 칸을 만들고 이벤트 잇기
+2074~2077	S, AvailWidth, ColumnWidth, ColumnLeft: 폭 계산
+2079~2152	LayoutHead: 머리 배치(표지, 제목, 태그, 소개, 버튼, 탭 줄, 도구 줄)
+2154~2162	BodyHeight: 탭마다 본문 높이
+2164~2165	위키 보기가 쓰는 폭: 표 · 마인드맵은 쪽 전체 폭, 나머지는 본문 칸 폭.
+2167~2198	LayoutPage: 머리와 본문을 쪽 스크롤만큼 올려서 놓기
+2200~2215	OnMouseWheel, OnLayout
+2217~2238	ApplyTheme: 색 입히기
+2240~2245	UpdateDescStyle: 소개가 비었을 때 연한 글씨
+2247~2269	Sync: 왼쪽 패널과 같은 내용으로 맞추기(작품이 바뀌면 이전 작품의 메모를 먼저 저장하고 새 메모로 바꿈)
+2271	구분 주석(탭·검색)
+2273~2274	SetWikiMode: 에피소드·위키 탭 전환
+2275	ShowMemoTab (메서드)
+2277~2318	SetTab: 탭 바꾸기(메모 저장, 보일 목록과 버튼 이름 바꾸기)
+2320~2331	FilteredRefs, FilteredWiki: 검색어에 맞는 참고 자료·위키
+2333	필드: searchVersion
+2335~2365	ApplyQuery: 소설 내 검색(제목과 글 속 말로 찾기)
+2367	구분 주석(정렬·목록 설정)
+2369~2388	OnHeaderSort, ApplyListMode, ApplySort: 머리줄 정렬과 순서 관리 모드
+2390	구분 주석(소개·태그·상태·메모)
+2392~2395	newMenu, wikiMenu: 떠 있는 목록
+2397~2413	ShowWikiMenu: [새 위키 문서] 목록(문서, 분류, 템플릿)
+2415~2419	ShowNewMenu: [새 편 쓰기] 목록 열기(실패하면 알림)
+2421~2436	ShowNewMenuCore: [에피소드 | 새 에피소드 그룹] 목록 만들기
+2438~2454	OpenInfo: 기본 정보 창(제목, 소개, 표지)을 열고 저장(저장 중 오류는 알림, 제목이 바뀌면 이름 바꾸기 요청)
+2456~2465	AddTagText: 태그 하나 저장
+2467~2473	RemoveTag: 태그 지우기
+2475~2485	ChangeRefState: 참고 자료 독서상태를 한 단계 넘기기
+2487~2492	ReloadRefMeta: 독서상태·즐겨찾기 다시 읽기
+2494~2501	CycleStatus: 집필 상태를 한 단계 넘기기
+2502	NovelOverview 클래스 끝
+2504~2509	TagStrip 설명과 클래스 선언(태그 칩 줄)
+2510	클래스 몸통의 시작
+2511~2527	필드와 이벤트: 색, 태그, 칩 자리, 입력칸, 입력 중 여부, 추가 버튼 자리, 지우기·제출 알림
+2529~2542	생성자: 입력칸 만들기(Enter로 태그 제출, Esc로 끝)
+2544~2558	IsEditing: 태그를 적는 중인가(창의 기본 버튼 [저장]이 Enter를 가로채지 않게 창이 알아야 한다). (함께: EnterPressed · EnterPressedIfTyping)
+2560~2567	FinishOnClickAway: 입력칸 밖을 누르면 끝내고 적던 태그는 살리기
+2569~2583	ClickAwayFilter: 입력 중에만 켜 두는 창 전체 클릭 감시
+2585~2589	Dispose: 입력 중에 사라져도 클릭 감시를 풀기
+2591~2601	S, SetPalette, SetTags
+2603~2625	BeginEdit, EndEdit: 입력칸 켜고 끄기(클릭 감시 걸고 풀기)
+2627~2649	ChipH, FitHeight: 칩을 이 폭에 늘어놓고 필요한 높이 알려 주기
+2651~2658	XRect, XIndexAt: 칩의 지우기(×) 자리
+2660~2669	OnMouseMove, OnMouseLeave
+2671~2692	OnMouseUp: ×로 지우기, [새 태그 추가] 누르기, 오른쪽 클릭 지우기 메뉴
+2694~2735	OnPaint: 칩과 [새 태그 추가 +] 그리기
+2736	TagStrip 클래스 끝
+2738~2743	CoverBox 설명과 클래스 선언(작품 화면 표지 사진)
+2744~2749	필드와 Clicked
+2751~2757	생성자
+2759~2760	S, SetPalette
+2762~2773	LoadFor: 표지 읽기(파일 크기와 고친 시각이 같으면 다시 읽지 않음)
+2775~2778	마우스와 Dispose
+2780~2807	OnPaint: 표지 그림 또는 "그림이 아직 준비되지 못했어요" 그리기
+2808	CoverBox 클래스 끝
+2810~2817	RefList 설명과 클래스 선언(참고자료 탭 목록)
+2818	StateNames: 독서상태 이름(안 읽음, 읽는 중, 완독)
+2820~2829	필드: 파일들, 크기·고친 때, 독서상태·즐겨찾기 표, 뱃지·별 자리, 색, 정렬
+2831~2834	이벤트: 선택, 메뉴, 독서상태 눌림, 즐겨찾기 눌림
+2836~2840	생성자
+2842~2847	S, 줄 높이, 머리줄 높이, PreferredHeight, SetPalette
+2849~2858	SetMeta: 독서상태·즐겨찾기 표 받아 두기
+2860~2869	SetFiles: 파일 목록과 크기·고친 때 읽기
+2871~2872	StateOf, IsFav
+2874~2882	Kind: 파일 종류 이름(만화, PDF, 이미지, 전자책, 한글 문서, 소설)
+2884~2898	Sorted: 고른 열로 정렬
+2900~2908	열 자리(ColFav ~ ColKind, NameLeft, Wide): 좁으면 형식·크기 열을 숨김
+2910~2926	HeaderCell, ColVisible, HeaderColAt, IndexAt
+2928~2937	OnMouseMove, OnMouseLeave
+2939~2959	OnMouseUp: 머리줄 정렬, 독서상태 뱃지, 즐겨찾기 별, 열기, 메뉴
+2961~3060	OnPaint: 줄(아이콘, 이름, 형식, 크기, 고친 때, 독서상태 뱃지, 별)과 머리줄
+3061	RefList 클래스 끝
