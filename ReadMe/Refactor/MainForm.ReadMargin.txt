@@ -6,6 +6,7 @@ epub·만화 읽기 전용 서식창의 [여백 상 하 좌 우] 칸과, 지금 
 
 1	이름 칸
 3~7	설명과 partial class 선언
+8	클래스 몸통의 시작
 9~14	여백 입력 칸 네 개, 칸을 담는 부품, 적용 타이머(0.35초), 칸 채우는 중 깃발
 16~23	WebMargins: 웹 화면(epub, 웹으로 보는 txt)의 여백(px). epub만 서식창 값을 따름
 25~28	ImageMargins: 만화 여백(px)
@@ -14,5 +15,7 @@ epub·만화 읽기 전용 서식창의 [여백 상 하 좌 우] 칸과, 지금 
 78~95	CommitMargins: 칸의 값을 설정에 저장하고 화면에 반영(만화는 바로, epub은 지금 자리에서 다시 배치)
 97~116	SyncMarginBoxes: 지금 보는 종류(만화/epub)에 맞는 값을 칸에 채우기
 118~172	SyncReadBarLabels: [보기 모드] 버튼에 지금 모드 이름 적기(만화는 원본 크기·꽉차게 등을 그림 또는 글자로, epub은 스크롤·페이지·페이지 터치)
+174~175	필드: 읽기 서식창의 그림 단추 모양(readImgOne · readImgTwo · readImgActual · readImgFit · readImgFitWidth · readImgFitUpscale)과 [배치] 단추(layoutButton)
 177~196	LoadReadImage: exe에 넣어 둔 그림(OnePage.png 등)을 서식창 버튼 크기(약 22px)로 읽기
 198~207	OnViewLayoutClick: 만화에서 [보기 방식] 버튼을 누르면 한쪽 ↔ 두쪽 바꾸기
+208	클래스 끝

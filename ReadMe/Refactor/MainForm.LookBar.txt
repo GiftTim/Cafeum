@@ -8,6 +8,7 @@ epub·만화용 읽기 전용 서식창(네비게이션, 수정하기, 보기 �
 
 1	이름 칸
 3~7	설명과 partial class 선언
+8	클래스 몸통의 시작
 9~27	필드: 이 파일의 기록(lookRec), 서식 줄과 그 안의 콤보·숫자 칸·버튼들, 읽기 전용 서식창, 두 줄의 넘침 처리(lookOverflow, readOverflow)
 29~30	EffPaper: 이 파일의 편집 용지(없으면 새 문서 기본값, 창 폭에 맞추면 null)
 32	MmToPx: mm를 화면 픽셀로
@@ -19,6 +20,7 @@ epub·만화용 읽기 전용 서식창(네비게이션, 수정하기, 보기 �
 216~229	ApplyLookBarShown: 글(txt, epub)이고 설정에서 켜 두었을 때만 서식 줄 보이기
 231~257	EnsureReadBar: epub·만화용 읽기 전용 서식창 만들기
 259~285	ApplyReadBarLayout: 설정에서 정한 순서대로 읽기 전용 서식창 항목 늘어놓기
+287~288	centeringRead: 읽기 전용 서식창도 txt 서식창처럼 항목 묶음을 창 가운데에 놓는다(좁으면 왼쪽 기본 여백).
 289~299	CenterReadBar: 읽기 전용 서식창을 가운데에
 301~331	ApplyLookBarLayout: 설정에서 정한 순서대로 서식 항목 다시 늘어놓기
 333~334	구분 주석(화면 배율)과 설명
@@ -33,3 +35,4 @@ epub·만화용 읽기 전용 서식창(네비게이션, 수정하기, 보기 �
 418~438	ApplyLookBarTheme: 서식 줄에 테마 색 입히기
 440~446	UpdateUndoState: 되돌리기·다시 실행 버튼 상태
 448~476	MakeAlignIcons: 정렬 버튼 아이콘 — 가는 줄 다섯 개로 정렬 모양을 그리기
+477	클래스 끝

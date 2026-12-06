@@ -7,6 +7,7 @@ MainForm.Toolbar.cs (517줄, MainForm의 일부)
 
 1	이름 칸
 3~9	설명과 partial class 선언
+10	클래스 몸통의 시작
 11~14	아이콘 글자 코드(메뉴, 볼트, 열기, 이전, 다음, 목차, 보기, 재생, 정지, 전체 화면, 압정)
 16~24	필드: 아이콘 글꼴, ☰ 메뉴, 낭독 버튼, 목차 버튼, 책 이름 부품
 26~30	IconFontName: 윈도우 11이면 Segoe Fluent Icons, 아니면 Segoe MDL2 Assets
@@ -21,7 +22,9 @@ MainForm.Toolbar.cs (517줄, MainForm의 일부)
 156~157	IsCustomSep: 사용자가 설정에서 직접 추가한 구분선(sepX1, sepX2 …)인가
 159~160	ToolbarReadDefault: epub·만화 읽기 전용 서식창 항목의 기본 순서
 162~167	ToolbarReadOrder: 그 항목의 순서
+169	toolbarItems: 이름으로 찾는 도구 막대 항목들
 171~197	ApplyToolbarVisibility: 설정에서 정한 순서로 오른쪽 묶음을 다시 늘어놓고 뺀 버튼은 감추기
+199~201	ToolbarVisibilityHost · toolbarShown: 서재 안에서 읽을 때는 이 툴바를 서재 머리 막대에 얹는데, 그동안 보이기 / 숨기기(몰입 모드)는 서재 쪽에 맡긴다. toolbarShown은 지금 보이는지
 203~209	DetachToolbar: 툴바를 이 화면에서 떼어 볼트 창 머리 막대로 옮기기
 211~218	ReattachToolbar: 다시 붙이기
 220~225	SetToolbarVisible: 툴바 보이기·숨기기
@@ -33,3 +36,4 @@ MainForm.Toolbar.cs (517줄, MainForm의 일부)
 376~499	BuildLookMenu: "가" 버튼 — 글자 크기, 줄 간격, 읽기 방식, 테마 등 자주 만지는 보기 설정만 모은 메뉴
 501~503	Proxy: 원래 메뉴 항목을 대신 눌러 주는 항목(같은 항목을 두 메뉴에 동시에 못 넣어서)
 505~516	UpdateToolbar: SetContentMode나 자동 재생이 바뀔 때 툴바 버튼 상태 맞추기
+517	클래스 끝

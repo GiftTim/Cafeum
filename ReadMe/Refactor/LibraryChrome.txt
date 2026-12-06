@@ -5,6 +5,7 @@ LibraryChrome.cs (455줄)
 1~2	도구함
 4	네임스페이스
 6~7	설명과 SearchField 선언
+8	클래스 몸통의 시작
 9~12	필드: 입력칸, 팔레트, 돋보기 글꼴, 앞쪽 버튼들
 14~23	AddLeading: 돋보기와 입력칸 사이에 작은 버튼 넣기
 25~36	생성자
@@ -16,6 +17,7 @@ LibraryChrome.cs (455줄)
 69~83	OnPaint: 둥근 칸과 돋보기
 84	SearchField 끝
 86~87	설명과 TitleBlock 선언
+88	클래스 몸통의 시작
 89~92	필드
 94	Caption
 96~98	Subtitle: 큰 제목 밑의 작은 한 줄
@@ -29,10 +31,12 @@ LibraryChrome.cs (455줄)
 133~148	OnPaint
 149	TitleBlock 끝
 151~155	설명과 NoHScrollTreeView 선언
+156	클래스 몸통의 시작
 157	TVS_NOHSCROLL
 159~167	CreateParams: 가로 스크롤바 없는 트리
 168	NoHScrollTreeView 끝
 170~171	설명과 StatRow 선언
+172	클래스 몸통의 시작
 173~174	필드
 176	Value
 178~183	생성자
@@ -42,6 +46,7 @@ LibraryChrome.cs (455줄)
 195~206	OnPaint: 이름, 숫자, 구분선
 207	StatRow 끝
 209~210	설명과 LibraryHeader 선언
+211	클래스 몸통의 시작
 212~213	필드: 팔레트, 로고
 215~221	생성자: 앱 아이콘 불러오기
 223~225	ShowBrand
@@ -63,6 +68,7 @@ LibraryChrome.cs (455줄)
 334	LibraryHeader 끝
 336	IconKind: 아이콘 종류
 338~339	설명과 IconButton 선언
+340	클래스 몸통의 시작
 341~344	필드: 종류, 말풍선, 팔레트, 마우스와 선택 상태
 346~348	Selected, Label
 350~351	WidthFor: 글자까지 들어가는 폭
