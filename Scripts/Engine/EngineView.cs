@@ -12,7 +12,7 @@ namespace Cafeum.Engine;
 /// 새 편집 엔진의 화면(1단계): 모든 쪽을 컨트롤 하나가 Direct2D로 그린다. 글 배치는 EngineText가 논리 크기로 하고, 배율은 그릴 때 변환으로만 곱한다.
 /// 이 단계는 읽기 전용: 커서 · 클릭 · 끌어 선택 · 방향키 · Home/End · PageUp/Down · Ctrl+낱말 이동 · Shift 선택 · 전체 선택 · 복사 · 스크롤 · 배율.
 /// </summary>
-internal sealed class EngineView : Control
+internal sealed partial class EngineView : Control
 {
     public readonly EngineText Doc = new();
     private ID2D1Factory? factory;
@@ -57,7 +57,7 @@ internal sealed class EngineView : Control
 
     // ───────── 글 · 선택 ─────────
 
-    public string DocText { get => Doc.Text; set { Doc.SetText(value); caret = anchor = 0; preferPrev = false; preferredX = -1; sx = sy = 0; UpdateScroll(); Invalidate(); } }
+    public string DocText { get => Doc.Text; set { Doc.SetText(value); caret = anchor = 0; preferPrev = false; preferredX = -1; sx = sy = 0; ResetUndo(); UpdateScroll(); Invalidate(); } }
     public float Zoom { get => zoom; set { zoom = Math.Clamp(value, 0.1f, 5f); UpdateScroll(); Invalidate(); } }
     public int Caret => caret;
     public int SelStart => Math.Min(anchor, caret);
@@ -226,10 +226,14 @@ internal sealed class EngineView : Control
                 float originY = o.Y + yTop - lay.Lines[g0.Line].Top;
                 var clip = new RawRectF(o.X, o.Y + yTop, o.X + Doc.PageW, o.Y + yBot);
                 target.PushAxisAlignedClip(clip, Vortice.Direct2D1.AntialiasMode.Aliased);
-                target.DrawTextLayout(new Vector2(o.X + Doc.MLeft, originY), lay.Layout, ink, DrawTextOptions.None);
+                target.DrawTextLayout(new Vector2(o.X + Doc.MLeft + Doc.Fmt.Left, originY), lay.Layout, ink, DrawTextOptions.None);
                 target.PopAxisAlignedClip();
                 i = j + 1;
             }
+            // 조합 중인 글자: 밑줄
+            if (composing && compLen > 0)
+                foreach (var r in Doc.SelectionRects(compAt, compAt + compLen))
+                    if (r.Page == pg) target.FillRectangle(new RawRectF(o.X + r.X, o.Y + r.Y + r.H * 0.88f, o.X + r.X + r.W, o.Y + r.Y + r.H * 0.88f + Math.Max(1f, 1.2f / scale)), ink);
             // 커서
             if (caretOn && Doc.Lines.Count > 0 && SelLength == 0 || (caretOn && Doc.Lines.Count > 0 && Focused))
             {
@@ -274,6 +278,7 @@ internal sealed class EngineView : Control
     {
         base.OnMouseDown(e);
         Focus();
+        CommitComposition();
         if (e.Button != MouseButtons.Left) return;
         int idx = IndexAt(e.Location);
         preferredX = -1;
@@ -312,7 +317,7 @@ internal sealed class EngineView : Control
     {
         switch (keyData & Keys.KeyCode)
         {
-            case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: return true;
+            case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: case Keys.Tab: case Keys.Enter: return true;
         }
         return base.IsInputKey(keyData);
     }
@@ -320,7 +325,10 @@ internal sealed class EngineView : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.KeyCode == Keys.ProcessKey) return; // 입력기가 처리하는 키(한글 조합 중)
+        if (EditKey(e)) { e.Handled = true; e.SuppressKeyPress = true; return; }
         bool ctrl = e.Control, shift = e.Shift;
+        switch (e.KeyCode) { case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: CommitComposition(); break; }
         int target = caret; bool prev = false, vertical = false, handled = true;
         switch (e.KeyCode)
         {

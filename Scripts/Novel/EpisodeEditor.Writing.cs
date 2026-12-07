@@ -373,7 +373,7 @@ internal sealed partial class EpisodeEditor
         m.Items.Add(new ToolStripMenuItem("편집 용지…", null, (_, _) => BeginInvoke(OpenPaperSetup)));
         m.Items.Add(BuildPageMenu());
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(new ToolStripMenuItem("새 편집 엔진 시험 (읽기 전용)…", null, (_, _) => BeginInvoke(OpenEngineTest)) { ToolTipText = "개발 중인 새 편집 엔진으로 이 글을 읽기 전용으로 봅니다. 글은 바뀌지 않아요." });
+        m.Items.Add(new ToolStripMenuItem("새 편집 엔진 시험 (저장 안 함)…", null, (_, _) => BeginInvoke(OpenEngineTest)) { ToolTipText = "개발 중인 새 편집 엔진으로 이 글의 복사본을 고쳐 봅니다. 원래 글은 바뀌지 않고 저장되지 않아요." });
         m.Items.Add(new ToolStripSeparator());
         var back = new ToolStripMenuItem("배경색");
         back.DropDownItems.Add(new ToolStripMenuItem("색 고르기…", null, (_, _) => BeginInvoke(PickPageBack)));

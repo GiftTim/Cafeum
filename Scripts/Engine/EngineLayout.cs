@@ -5,7 +5,14 @@ namespace Cafeum.Engine;
 /// <summary>한 줄의 자리: 문단 글에서의 시작 번호 · 글자 수(줄바꿈 제외) · 문단 맨 위에서의 높이 위치 · 줄 높이. 단위는 논리 크기(1/96인치).</summary>
 internal readonly record struct LineSpan(int Start, int Length, float Top, float Height);
 
-/// <summary>한 문단을 배치한 결과. 배치는 화면 배율과 상관없는 논리 크기(DIP, 소수점)로 하므로 배율이 달라져도 줄바꿈 · 쪽 나눔이 늘 같다.</summary>
+/// <summary>문단 서식(문서 전체에 같게 쓴다). 길이는 모두 논리 크기(DIP).</summary>
+internal sealed record ParaFmt(float First = 0f, float Left = 0f, float Right = 0f, float Before = 0f, float After = 0f, int Align = 0);
+
+/// <summary>
+/// 한 문단을 배치한 결과. 배치는 화면 배율과 상관없는 논리 크기(DIP, 소수점)로 하므로 배율이 달라져도 줄바꿈 · 쪽 나눔이 늘 같다.
+/// 첫 줄 들여쓰기는 문단 맨 앞에 폭만 가진 자리 표시 글자 하나(U+3000, 글자 크기를 들여쓰기 폭에 맞춘다)를 끼워서 만든다.
+/// 그래서 DirectWrite 글 번호와 문단 글 번호가 Pre(0 또는 1)만큼 어긋난다 → 바깥에서는 문단 글 번호(local)만 쓰고 이 어긋남은 여기서 맞춘다.
+/// </summary>
 internal sealed class ParaLayout : IDisposable
 {
     public IDWriteTextLayout Layout { get; }
@@ -13,12 +20,26 @@ internal sealed class ParaLayout : IDisposable
     public LineSpan[] Lines { get; }
     public float Height { get; }
     public string Text { get; }
-    public ParaLayout(string text, IDWriteTextFormat format, IDWriteTextLayout layout, LineSpan[] lines, float height) { Text = text; Format = format; Layout = layout; Lines = lines; Height = height; }
+    public int Pre { get; }
+    public ParaLayout(string text, int pre, IDWriteTextFormat format, IDWriteTextLayout layout, LineSpan[] lines, float height) { Text = text; Pre = pre; Format = format; Layout = layout; Lines = lines; Height = height; }
     public void Dispose() { Layout.Dispose(); Format.Dispose(); }
+
+    /// <summary>문단 글 번호 local의 (x, y) 자리(배치 안 좌표). trailing이면 그 글자의 오른쪽 끝.</summary>
+    public (float X, float Y) PosXY(int local, bool trailing)
+    {
+        var (x, y, _) = Layout.PosXY(local + Pre, trailing);
+        return (x, y);
+    }
+
+    /// <summary>점 (x, y)에 가장 가까운 문단 글 번호.</summary>
+    public int PointToLocal(float x, float y) => Math.Clamp(Layout.PointToPos(x, y) - Pre, 0, Text.Length);
+
+    /// <summary>문단 글 번호 [local, local+len)에 칠할 사각형들(배치 안 좌표).</summary>
+    public HitTestMetrics[] Range(int local, int len) => Layout.HitTestTextRange((uint)(local + Pre), (uint)len, 0f, 0f);
 }
 
 /// <summary>
-/// 새 편집 엔진의 배치(0단계). 문단마다 DirectWrite 글 배치(IDWriteTextLayout)를 만든다.
+/// 새 편집 엔진의 배치. 문단마다 DirectWrite 글 배치(IDWriteTextLayout)를 만든다.
 /// · 단위는 1/96인치(DIP)이고 소수점이다 → 글자 폭 · 줄 높이가 정수로 반올림되지 않아 배율과 무관하다.
 /// · 줄 나눔은 한글 "글자 단위"(어느 글자에서나 줄을 바꾼다). 줄 높이는 모든 줄이 같은 값(균일).
 /// </summary>
@@ -28,14 +49,28 @@ internal static class EngineLayout
 
     public static IDWriteFactory DWriteFactory => Factory;
 
-    /// <summary>글 text를 폭 widthDip의 칸에 배치한다. sizePt는 글자 크기(pt), lineHeightDip는 한 줄의 높이.</summary>
-    public static ParaLayout Layout(string text, string fontName, float sizePt, float widthDip, float lineHeightDip, bool charWrap = true)
+    /// <summary>글 text를 폭 widthDip의 칸에 배치한다. sizePt는 글자 크기(pt), lineHeightDip는 한 줄의 높이. fmt가 있으면 들여쓰기 · 정렬을 적용한다.</summary>
+    public static ParaLayout Layout(string text, string fontName, float sizePt, float widthDip, float lineHeightDip, bool charWrap = true, ParaFmt? fmt = null)
     {
+        fmt ??= new ParaFmt();
         float sizeDip = sizePt * 96f / 72f;
         var format = Factory.CreateTextFormat(fontName, null!, FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, sizeDip, "ko-KR");
         format.WordWrapping = charWrap ? WordWrapping.Character : WordWrapping.Wrap;
+        format.TextAlignment = fmt.Align switch { 1 => TextAlignment.Center, 2 => TextAlignment.Trailing, 3 => TextAlignment.Justified, _ => TextAlignment.Leading };
         format.SetLineSpacing(LineSpacingMethod.Uniform, lineHeightDip, lineHeightDip * 0.8f);
-        var layout = Factory.CreateTextLayout(text, format, widthDip, 1_000_000f);
+        int pre = fmt.First > 0.01f ? 1 : 0;
+        string lt = pre == 1 ? "　" + text : text;
+        float w = Math.Max(20f, widthDip - fmt.Left - fmt.Right);
+        var layout = Factory.CreateTextLayout(lt, format, w, 1_000_000f);
+        if (pre == 1)
+        {
+            // 자리 표시 글자의 폭이 들여쓰기 폭과 같아지도록 글자 크기를 맞춘다(전각 공백은 보통 글자 크기만큼 넓다)
+            var range = new TextRange(0, 1);
+            layout.SetFontSize(fmt.First, range);
+            layout.HitTestTextPosition(0, true, out float tx, out float ty, out HitTestMetrics hm0);
+            float got = hm0.Width;
+            if (got > 0.05f && Math.Abs(got - fmt.First) > 0.2f) layout.SetFontSize(fmt.First * fmt.First / got, range);
+        }
         var metrics = new LineMetrics[Math.Max(1, (int)layout.Metrics.LineCount)];
         layout.GetLineMetrics(metrics, out uint lineCount);
         if (lineCount < metrics.Length) Array.Resize(ref metrics, (int)lineCount);
@@ -44,10 +79,14 @@ internal static class EngineLayout
         for (int i = 0; i < metrics.Length; i++)
         {
             int len = (int)(metrics[i].Length - metrics[i].NewlineLength);
-            lines[i] = new LineSpan(pos, len, top, metrics[i].Height);
+            int start = pos, lineLen = len;
+            if (pre == 1) { if (i == 0) lineLen = Math.Max(0, len - 1); else start = pos - 1; }
+            else start = pos;
+            if (pre == 1 && i == 0) start = 0;
+            lines[i] = new LineSpan(start, lineLen, top, metrics[i].Height);
             pos += (int)metrics[i].Length; top += metrics[i].Height;
         }
-        return new ParaLayout(text, format, layout, lines, top);
+        return new ParaLayout(text, pre, format, layout, lines, top);
     }
 }
 

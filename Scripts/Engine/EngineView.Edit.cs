@@ -1,0 +1,332 @@
+using System.Runtime.InteropServices;
+
+#pragma warning disable WFO1000
+namespace Cafeum.Engine;
+
+/// <summary>
+/// 새 편집 엔진의 편집(2단계): 글자 넣기 · 지우기 · 붙여넣기 · 잘라내기 · 되돌리기 · 한글 조합(IMM32).
+/// 글은 문서 하나(EngineText)뿐이라 쪽을 넘는 선택을 지우거나 되돌려도 "쪽 경계"를 따로 다룰 일이 없다.
+/// 한글 조합 중인 글자는 문서에 "임시로" 들어가 있고(조합 구간 compAt~compAt+compLen), 확정되면 그대로 남고 취소되면 지워진다.
+/// 조합 중에는 되돌리기 기록을 남기지 않고, 확정된 때 한 번에 기록한다.
+/// </summary>
+internal sealed partial class EngineView
+{
+    public bool ReadOnly { get; set; }
+    public event EventHandler? DocChanged;
+
+    // ───────── 되돌리기 ─────────
+    // 단계마다 글 전체를 들고 있지 않고 "바뀐 부분만"(자리 · 지운 글 · 넣은 글) 기록한다. 800ms 안에 이어 친 글은 한 단계로 묶는다.
+    private sealed class Edit { public int At; public string Old = "", New = ""; public int CaretBefore, CaretAfter; }
+    private readonly List<Edit> undo = new(), redo = new();
+    private Edit? openEdit;
+    private string committedText = "";
+    private int committedCaret;
+    private long lastEdit;
+    public int UndoGroupMs = 800;
+    private string groupBase = "";
+
+    public bool CanUndo => undo.Count > 0;
+    public bool CanRedo => redo.Count > 0;
+
+    /// <summary>글이 새로 들어왔다(되돌리기 기록을 비운다).</summary>
+    private void ResetUndo()
+    {
+        undo.Clear(); redo.Clear(); openEdit = null; lastEdit = 0;
+        committedText = Doc.Text; groupBase = committedText; committedCaret = caret;
+        compLen = 0; compAt = 0;
+    }
+
+    private static void Diff(string a, string b, Edit e)
+    {
+        int p = a.AsSpan().CommonPrefixLength(b.AsSpan());
+        int max = Math.Min(a.Length, b.Length) - p, s = 0;
+        while (s < max && a[a.Length - 1 - s] == b[b.Length - 1 - s]) s++;
+        e.At = p; e.Old = a.Substring(p, a.Length - p - s); e.New = b.Substring(p, b.Length - p - s);
+    }
+
+    /// <summary>글이 바뀐 것을 되돌리기 기록에 남긴다(조합 중에는 부르지 않는다).</summary>
+    private void RecordEdit()
+    {
+        long now = Environment.TickCount64;
+        if (openEdit == null || now - lastEdit > UndoGroupMs)
+        {
+            groupBase = committedText;
+            openEdit = new Edit { CaretBefore = committedCaret };
+            undo.Add(openEdit);
+            if (undo.Count > 100) undo.RemoveAt(0);
+            redo.Clear();
+        }
+        lastEdit = now;
+        Diff(groupBase, Doc.Text, openEdit);
+        openEdit.CaretAfter = caret;
+        committedText = Doc.Text; committedCaret = caret;
+    }
+
+    public void Undo()
+    {
+        if (ReadOnly || undo.Count == 0) return;
+        CommitComposition();
+        var e = undo[^1];
+        if (!Matches(e.At, e.New)) { undo.Clear(); redo.Clear(); return; }
+        undo.RemoveAt(undo.Count - 1);
+        Doc.Replace(e.At, e.New.Length, e.Old);
+        redo.Add(e);
+        AfterRestore(e.CaretBefore);
+    }
+
+    public void Redo()
+    {
+        if (ReadOnly || redo.Count == 0) return;
+        CommitComposition();
+        var e = redo[^1];
+        if (!Matches(e.At, e.Old)) { undo.Clear(); redo.Clear(); return; }
+        redo.RemoveAt(redo.Count - 1);
+        Doc.Replace(e.At, e.Old.Length, e.New);
+        undo.Add(e);
+        AfterRestore(e.CaretAfter);
+    }
+
+    private bool Matches(int at, string part) => at >= 0 && at + part.Length <= Doc.Length && string.CompareOrdinal(Doc.Text, at, part, 0, part.Length) == 0;
+
+    private void AfterRestore(int caretAt)
+    {
+        openEdit = null; lastEdit = 0;
+        committedText = Doc.Text; groupBase = committedText;
+        int c = Math.Clamp(caretAt, 0, Doc.Length);
+        caret = anchor = c; preferPrev = false; preferredX = -1; committedCaret = c;
+        Changed();
+    }
+
+    // ───────── 글 고치기 ─────────
+
+    /// <summary>글이 바뀐 뒤의 뒷정리(쪽 수가 바뀌었을 수 있으니 스크롤 범위 · 커서 보이기 · 다시 그리기).</summary>
+    private void Changed()
+    {
+        UpdateScroll();
+        EnsureCaretVisible();
+        caretOn = true; blink.Stop(); blink.Start();
+        DocChanged?.Invoke(this, EventArgs.Empty);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        Invalidate();
+    }
+
+    /// <summary>[at, at+rem)을 ins로 바꾸고 커서를 그 뒤에 둔다. 되돌리기에 기록한다.</summary>
+    public void ReplaceRange(int at, int rem, string ins)
+    {
+        if (ReadOnly) return;
+        Doc.Replace(at, rem, ins);
+        caret = anchor = Math.Clamp(at + ins.Length, 0, Doc.Length);
+        preferPrev = false; preferredX = -1;
+        RecordEdit();
+        Changed();
+    }
+
+    /// <summary>선택한 글을 ins로 바꾼다(선택이 없으면 커서 자리에 넣는다).</summary>
+    public void InsertText(string ins)
+    {
+        if (ReadOnly) return;
+        CommitComposition();
+        ReplaceRange(SelStart, SelLength, ins.Replace("\r\n", "\n").Replace('\r', '\n'));
+    }
+
+    public void DeleteSelection() { if (!ReadOnly && SelLength > 0) { CommitComposition(); ReplaceRange(SelStart, SelLength, ""); } }
+
+    /// <summary>Backspace: 선택이 있으면 선택을, 없으면 앞 글자(Ctrl이면 앞 낱말)를 지운다.</summary>
+    public void Backspace(bool word)
+    {
+        if (ReadOnly) return;
+        if (SelLength > 0) { DeleteSelection(); return; }
+        if (caret == 0) return;
+        int to = word ? Doc.Word(caret, -1) : Doc.Left(caret);
+        ReplaceRange(to, caret - to, "");
+    }
+
+    public void DeleteForward(bool word)
+    {
+        if (ReadOnly) return;
+        if (SelLength > 0) { DeleteSelection(); return; }
+        if (caret >= Doc.Length) return;
+        int to = word ? Doc.Word(caret, +1) : Doc.Right(caret);
+        ReplaceRange(caret, to - caret, "");
+    }
+
+    public void Cut()
+    {
+        if (ReadOnly || SelLength == 0) return;
+        try { Clipboard.SetText(SelectedText.Replace("\n", "\r\n")); } catch { return; } // 복사하지 못했으면 지우지 않는다(글을 잃지 않게)
+        DeleteSelection();
+    }
+
+    public void Paste()
+    {
+        if (ReadOnly) return;
+        string? t = null;
+        try { if (Clipboard.ContainsText()) t = Clipboard.GetText(); } catch { }
+        if (!string.IsNullOrEmpty(t)) InsertText(t);
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        if (ReadOnly || e.Handled) return;
+        char c = e.KeyChar;
+        if (c == '\r') { InsertText("\n"); e.Handled = true; return; }
+        if (c == '\t') { InsertText("\t"); e.Handled = true; return; }
+        if (char.IsControl(c)) return;
+        InsertText(c.ToString());
+        e.Handled = true;
+    }
+
+    // 편집 키는 OnKeyDown(EngineView.cs)에서 처리한 뒤 여기서 이어받는다
+    private bool EditKey(KeyEventArgs e)
+    {
+        bool ctrl = e.Control, shift = e.Shift;
+        switch (e.KeyCode)
+        {
+            case Keys.Back: Backspace(ctrl); return true;
+            case Keys.Delete: if (shift && !ctrl) Cut(); else DeleteForward(ctrl); return true;
+            case Keys.X when ctrl: Cut(); return true;
+            case Keys.V when ctrl: Paste(); return true;
+            case Keys.Insert when shift: Paste(); return true;
+            case Keys.Z when ctrl && !shift: Undo(); return true;
+            case Keys.Y when ctrl: Redo(); return true;
+            case Keys.Z when ctrl && shift: Redo(); return true;
+        }
+        return false;
+    }
+
+    // ───────── 한글 조합 (IMM32) ─────────
+
+    private int compAt, compLen;     // 조합 중인 글자가 문서에서 차지하는 구간
+    private bool composing;
+    public bool IsComposing => composing;
+
+    private const int WM_IME_STARTCOMPOSITION = 0x010D, WM_IME_ENDCOMPOSITION = 0x010E, WM_IME_COMPOSITION = 0x010F, WM_IME_SETCONTEXT = 0x0281, WM_IME_NOTIFY = 0x0282;
+    private const int GCS_COMPSTR = 0x0008, GCS_CURSORPOS = 0x0080, GCS_RESULTSTR = 0x0800;
+    private const int CFS_POINT = 0x0002, CFS_CANDIDATEPOS = 0x0040, ISC_SHOWUICOMPOSITIONWINDOW = unchecked((int)0x80000000);
+    private const int NI_COMPOSITIONSTR = 0x0015, CPS_COMPLETE = 0x0001;
+
+    [StructLayout(LayoutKind.Sequential)] private struct COMPOSITIONFORM { public int dwStyle; public int x, y; public int l, t, r, b; }
+    [StructLayout(LayoutKind.Sequential)] private struct CANDIDATEFORM { public int dwIndex, dwStyle; public int x, y; public int l, t, r, b; }
+    [DllImport("imm32.dll")] private static extern IntPtr ImmGetContext(IntPtr hwnd);
+    [DllImport("imm32.dll")] private static extern bool ImmReleaseContext(IntPtr hwnd, IntPtr himc);
+    [DllImport("imm32.dll", CharSet = CharSet.Unicode)] private static extern int ImmGetCompositionStringW(IntPtr himc, int index, byte[]? buf, int len);
+    [DllImport("imm32.dll")] private static extern bool ImmNotifyIME(IntPtr himc, int action, int index, int value);
+    [DllImport("imm32.dll")] private static extern bool ImmSetCompositionWindow(IntPtr himc, ref COMPOSITIONFORM cf);
+    [DllImport("imm32.dll")] private static extern bool ImmSetCandidateWindow(IntPtr himc, ref CANDIDATEFORM cf);
+
+    private string ImeString(IntPtr himc, int which)
+    {
+        int bytes = ImmGetCompositionStringW(himc, which, null, 0);
+        if (bytes <= 0) return "";
+        var buf = new byte[bytes];
+        ImmGetCompositionStringW(himc, which, buf, bytes);
+        return System.Text.Encoding.Unicode.GetString(buf, 0, bytes);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        switch (m.Msg)
+        {
+            case WM_IME_SETCONTEXT:
+                // 입력기가 자기 조합 창을 따로 그리지 않게 한다(조합 중인 글자는 문서 안에 우리가 그린다)
+                m.LParam = (IntPtr)((int)m.LParam & ~ISC_SHOWUICOMPOSITIONWINDOW);
+                break;
+            case WM_IME_STARTCOMPOSITION:
+                if (!ReadOnly) ImeStart();
+                m.Result = IntPtr.Zero; return;
+            case WM_IME_COMPOSITION:
+                {
+                    if (ReadOnly) { m.Result = IntPtr.Zero; return; }
+                    int flags = (int)m.LParam;
+                    IntPtr himc = ImmGetContext(Handle);
+                    if (himc == IntPtr.Zero) break;
+                    try
+                    {
+                        string result = (flags & GCS_RESULTSTR) != 0 ? ImeString(himc, GCS_RESULTSTR) : "";
+                        string comp = (flags & GCS_COMPSTR) != 0 ? ImeString(himc, GCS_COMPSTR) : (flags & GCS_RESULTSTR) != 0 ? "" : null!;
+                        int curPos = (flags & GCS_CURSORPOS) != 0 ? ImmGetCompositionStringW(himc, GCS_CURSORPOS, null, 0) & 0xFFFF : -1;
+                        ImeCompose(result, comp, curPos);
+                        PlaceImeWindow(himc);
+                    }
+                    finally { ImmReleaseContext(Handle, himc); }
+                    m.Result = IntPtr.Zero; // 기본 처리를 하면 결과 글자가 WM_CHAR로 또 들어오니 여기서 끝낸다
+                    return;
+                }
+            case WM_IME_ENDCOMPOSITION:
+                ImeEnd();
+                m.Result = IntPtr.Zero; return;
+        }
+        base.WndProc(ref m);
+    }
+
+    /// <summary>입력기의 조합 창 · 후보 창을 커서 자리로 옮긴다.</summary>
+    private void PlaceImeWindow(IntPtr himc)
+    {
+        try
+        {
+            var c = Doc.CaretPos(caret, preferPrev);
+            var o = PageOrigin(c.Page);
+            float scale = Scale;
+            int px = (int)((o.X + c.X) * scale - sx), py = (int)((o.Y + c.Y + c.H) * scale - sy);
+            var cf = new COMPOSITIONFORM { dwStyle = CFS_POINT, x = px, y = py };
+            ImmSetCompositionWindow(himc, ref cf);
+            var cd = new CANDIDATEFORM { dwIndex = 0, dwStyle = CFS_CANDIDATEPOS, x = px, y = py };
+            ImmSetCandidateWindow(himc, ref cd);
+        }
+        catch { }
+    }
+
+    // 아래 셋은 시험에서도 직접 부른다(입력기를 흉내낼 수 없으므로 같은 순서로 부른다)
+
+    /// <summary>조합 시작: 선택이 있으면 먼저 지우고 그 자리에서 조합을 시작한다.</summary>
+    internal void ImeStart()
+    {
+        if (ReadOnly) return;
+        if (SelLength > 0) { Doc.Replace(SelStart, SelLength, ""); caret = anchor = Math.Min(caret, anchor); }
+        composing = true; compAt = caret; compLen = 0;
+    }
+
+    /// <summary>입력기가 보낸 확정 글자(result)와 새 조합 글자(comp; null이면 바뀌지 않음)를 반영한다.</summary>
+    internal void ImeCompose(string result, string? comp, int cursor = -1)
+    {
+        if (ReadOnly) return;
+        if (!composing) ImeStart();
+        if (result.Length > 0)
+        {
+            Doc.Replace(compAt, compLen, result);          // 조합 중이던 글자를 확정 글자로
+            compAt += result.Length; compLen = 0;
+            caret = anchor = compAt; preferPrev = false; preferredX = -1;
+            RecordEdit();                                  // 확정된 때 한 번 기록
+        }
+        if (comp != null && (comp.Length != compLen || !string.Equals(Doc.Text.Substring(compAt, compLen), comp)))
+        {
+            Doc.Replace(compAt, compLen, comp);
+            compLen = comp.Length;
+            int cp = cursor >= 0 ? Math.Min(cursor, comp.Length) : comp.Length;
+            caret = anchor = compAt + cp; preferPrev = false;
+        }
+        Changed();
+    }
+
+    /// <summary>조합 끝: 조합 글자가 남아 있으면 그대로 확정한다(취소였다면 이미 지워져 있다).</summary>
+    internal void ImeEnd()
+    {
+        if (!composing) return;
+        if (compLen > 0) { caret = anchor = compAt + compLen; RecordEdit(); }
+        composing = false; compLen = 0; compAt = caret;
+        Changed();
+    }
+
+    /// <summary>조합 중인 글자를 지금 모습 그대로 확정하고 조합을 끝낸다(마우스 · 화살표 · 되돌리기 같은 다른 동작 전에 부른다).</summary>
+    public void CommitComposition()
+    {
+        if (!composing) return;
+        IntPtr himc = IsHandleCreated ? ImmGetContext(Handle) : IntPtr.Zero;
+        if (himc != IntPtr.Zero)
+        {
+            try { ImmNotifyIME(himc, NI_COMPOSITIONSTR, CPS_COMPLETE, 0); } finally { ImmReleaseContext(Handle, himc); }
+        }
+        ImeEnd(); // (입력기가 확정 신호를 보내면 위에서 이미 반영되고, 아니면 여기서 확정한다)
+    }
+}

@@ -20,12 +20,19 @@ internal sealed partial class EpisodeEditor
 
     private int? preColsZoom;
 
-    /// <summary>개발 중인 새 편집 엔진으로 이 회차를 읽기 전용으로 여는 시험 창(글은 바뀌지 않는다).</summary>
+    /// <summary>개발 중인 새 편집 엔진으로 이 회차의 복사본을 여는 시험 창(고칠 수 있지만 원래 글은 바뀌지 않고 저장도 하지 않는다).</summary>
     private void OpenEngineTest()
     {
         Cafeum.Engine.EngineLog.Hook = (m, e) => AppLog.Write(m, e);
         var p = EffPaper;
-        var f = new Cafeum.Engine.EngineTestForm(editor.Text, EffFont, EffSize, EffLine, (float)p.Width, (float)p.Height, (float)p.Top, (float)p.Bottom, (float)(p.Left + p.Gutter), (float)p.Right);
+        var pf = lookRec?.Para ?? settings.DefaultPara ?? new ParaFormat();
+        const float ptDip = 96f / 72f;
+        var fmt = new Cafeum.Engine.ParaFmt(
+            First: pf.FirstMode == 1 ? (float)(pf.FirstPt * ptDip) : 0f, Left: (float)(pf.Left * ptDip), Right: (float)(pf.Right * ptDip),
+            Before: (float)(pf.Before * ptDip), After: (float)(pf.After * ptDip),
+            Align: pf.Align switch { "center" => 1, "right" => 2, "justify" or "distribute" or "divide" => 3, _ => 0 });
+        float line = pf.LineMode == 1 ? (float)(pf.LinePt / Math.Max(1, EffSize) * 100) : EffLine;
+        var f = new Cafeum.Engine.EngineTestForm(editor.Text, EffFont, EffSize, line, (float)p.Width, (float)p.Height, (float)p.Top, (float)p.Bottom, (float)(p.Left + p.Gutter), (float)p.Right, fmt);
         f.Show(HostForm);
     }
 

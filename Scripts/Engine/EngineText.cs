@@ -51,11 +51,45 @@ internal sealed class EngineText : IDisposable
             int nl = Text.IndexOf('\n', pos);
             string t = nl < 0 ? Text.Substring(pos) : Text.Substring(pos, nl - pos);
             starts.Add(pos);
-            paras.Add(EngineLayout.Layout(t, Font, SizePt, BodyW, LineDip, CharWrap));
+            paras.Add(EngineLayout.Layout(t, Font, SizePt, BodyW, LineDip, CharWrap, Fmt));
             if (nl < 0) break;
             pos = nl + 1;
         }
         paraStart = starts.ToArray();
+        Paginate();
+    }
+
+    public ParaFmt Fmt = new();
+
+    /// <summary>글 [at, at+rem)을 ins로 바꾼다. 바뀐 문단만 다시 배치하고 쪽을 다시 나눈다(글 전체를 다시 배치하지 않는다).</summary>
+    public void Replace(int at, int rem, string ins)
+    {
+        at = Math.Clamp(at, 0, Text.Length); rem = Math.Clamp(rem, 0, Text.Length - at);
+        if (rem == 0 && ins.Length == 0) return;
+        int p0 = ParaOf(at), p1 = ParaOf(at + rem);
+        int regionStart = paraStart[p0];
+        int oldEnd = ParaEnd(p1);
+        Text = string.Concat(Text.AsSpan(0, at), ins, Text.AsSpan(at + rem));
+        int newEnd = oldEnd - rem + ins.Length;
+        string region = Text.Substring(regionStart, newEnd - regionStart);
+        for (int i = p0; i <= p1; i++) paras[i].Dispose();
+        paras.RemoveRange(p0, p1 - p0 + 1);
+        var news = new List<ParaLayout>();
+        int pos = 0;
+        while (true)
+        {
+            int nl = region.IndexOf('\n', pos);
+            string t = nl < 0 ? region.Substring(pos) : region.Substring(pos, nl - pos);
+            news.Add(EngineLayout.Layout(t, Font, SizePt, BodyW, LineDip, CharWrap, Fmt));
+            if (nl < 0) break;
+            pos = nl + 1;
+        }
+        paras.InsertRange(p0, news);
+        // 문단 시작 번호를 다시 구한다(뒤쪽은 길이만큼 밀린다)
+        var starts = new int[paras.Count];
+        int acc = 0;
+        for (int i = 0; i < paras.Count; i++) { starts[i] = acc; acc += paras[i].Text.Length + 1; }
+        paraStart = starts;
         Paginate();
     }
 
@@ -69,10 +103,12 @@ internal sealed class EngineText : IDisposable
             for (int j = 0; j < lay.Lines.Length; j++)
             {
                 var ls = lay.Lines[j];
+                if (j == 0 && y > 0) y += Fmt.Before;                                   // 문단 앞 간격(쪽 맨 위에서는 두지 않는다)
                 if (y + ls.Height > bodyH + 0.01f && y > 0) { page++; y = 0; }
                 Lines.Add(new GLine { Para = i, Line = j, Page = page, Y = MTop + y, Height = ls.Height, Start = paraStart[i] + ls.Start, Len = ls.Length });
                 y += ls.Height;
             }
+            y += Fmt.After;                                                              // 문단 뒤 간격
         }
         PageCount = Math.Max(1, page + 1);
         pageFirst = new int[PageCount]; pageLast = new int[PageCount];
@@ -129,9 +165,9 @@ internal sealed class EngineText : IDisposable
         int local = index - paraStart[gl.Para];
         float x;
         // 앞 줄 끝에 놓는 경우(줄이 이어진 곳)는 앞 글자의 오른쪽 끝을 쓴다. 그 밖에는 그 번호 글자의 왼쪽
-        if (preferPrev && local > 0 && index == gl.Start + gl.Len && gl.Len > 0) x = lay.Layout.PosXY(local - 1, true).X;
-        else x = lay.Layout.PosXY(local, false).X;
-        return (gl.Page, MLeft + x, gl.Y, gl.Height);
+        if (preferPrev && local > 0 && index == gl.Start + gl.Len && gl.Len > 0) x = lay.PosXY(local - 1, true).X;
+        else x = lay.PosXY(local, false).X;
+        return (gl.Page, MLeft + Fmt.Left + x, gl.Y, gl.Height);
     }
 
     /// <summary>쪽 page 안의 점 (x, y; 쪽 왼쪽 위 기준)에 가장 가까운 글 번호.</summary>
@@ -144,8 +180,8 @@ internal sealed class EngineText : IDisposable
         for (int i = first; i <= last; i++) { if (y >= Lines[i].Y) li = i; else break; }
         var gl = Lines[li];
         var lay = paras[gl.Para];
-        float lx = x - MLeft, ly = lay.Lines[gl.Line].Top + lay.Lines[gl.Line].Height * 0.5f;
-        int local = lay.Layout.PointToPos(lx, ly);
+        float lx = x - MLeft - Fmt.Left, ly = lay.Lines[gl.Line].Top + lay.Lines[gl.Line].Height * 0.5f;
+        int local = lay.PointToLocal(lx, ly);
         local = Math.Clamp(local, gl.Start - paraStart[gl.Para], gl.Start - paraStart[gl.Para] + gl.Len);
         return paraStart[gl.Para] + local;
     }
@@ -163,14 +199,14 @@ internal sealed class EngineText : IDisposable
             var lay = paras[p];
             if (b > a)
             {
-                var rects = lay.Layout.HitTestTextRange((uint)(a - ps), (uint)(b - a), 0f, 0f);
+                var rects = lay.Range(a - ps, b - a);
                 foreach (var r in rects)
                 {
                     // 이 사각형이 놓인 줄(문단 안 줄 번호)
                     int lj = 0;
                     for (int j = 0; j < lay.Lines.Length; j++) if (r.Top >= lay.Lines[j].Top - 0.5f) lj = j;
                     var gl = LineAt(p, lj);
-                    if (gl != null) res.Add((gl.Page, MLeft + r.Left, gl.Y, r.Width, gl.Height));
+                    if (gl != null) res.Add((gl.Page, MLeft + Fmt.Left + r.Left, gl.Y, r.Width, gl.Height));
                 }
             }
             // 이 문단의 줄바꿈(\n)이 선택에 들어 있으면 마지막 줄 끝에 조금 칠한다
@@ -179,8 +215,8 @@ internal sealed class EngineText : IDisposable
                 var glEnd = LineAt(p, lay.Lines.Length - 1);
                 if (glEnd != null)
                 {
-                    float ex = lay.Layout.PosXY(lay.Text.Length, false).X;
-                    res.Add((glEnd.Page, MLeft + ex, glEnd.Y, 8f, glEnd.Height));
+                    float ex = lay.PosXY(lay.Text.Length, false).X;
+                    res.Add((glEnd.Page, MLeft + Fmt.Left + ex, glEnd.Y, 8f, glEnd.Height));
                 }
             }
         }
