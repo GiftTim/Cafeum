@@ -520,6 +520,7 @@ internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (e.KeyCode == Keys.ProcessKey) lastImeKey = Environment.TickCount64; // 입력기가 처리한 키 → 조합 중
         if (QuickQuotes && !ReadOnly && MultiSelecting?.Invoke() != true && e.KeyCode == Keys.Enter && !e.Control && !e.Alt && SelectionLength == 0)
         {
             // 닫는 따옴표 바로 앞에서 Enter: 따옴표를 넘어서 다음 줄로(따옴표가 줄 끝일 때)
@@ -545,12 +546,30 @@ internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 
     /// <summary>한글 · 일본어 등을 조합하는 중인가(글자가 아직 확정되지 않았다). 이때 글 내용을 읽거나(Rtf · Text) 서식을 바꾸면 조합이 끊겨
     /// "해결"이 "핵ㅕㄹ"처럼 쪼개진다 — 자동 저장 같은 일은 조합이 끝난 뒤로 미룬다.</summary>
-    public bool IsComposing { get; private set; }
+    public bool IsComposing => imeMsg || Environment.TickCount64 - lastImeKey < 500; // 조합 신호가 안 오는 입력기도 있어서, 방금 입력기가 처리한 키(ProcessKey)도 조합 중으로 본다
+    private bool imeMsg;
+    private long lastImeKey;
+    /// <summary>입력기가 마지막으로 키를 처리한 뒤 흐른 시간(ms).</summary>
+    internal long ImeIdleMs => Environment.TickCount64 - lastImeKey;
+    internal bool ImeMsgComposing => imeMsg;
+
+    [DllImport("imm32.dll")] private static extern IntPtr ImmGetContext(IntPtr hwnd);
+    [DllImport("imm32.dll")] private static extern bool ImmReleaseContext(IntPtr hwnd, IntPtr himc);
+    [DllImport("imm32.dll")] private static extern bool ImmNotifyIME(IntPtr himc, int action, int index, int value);
+    /// <summary>조합 중인 글자를 그대로 확정한다(입력이 멈춘 채 조합이 남아 쪽 나눔이 막힐 때).</summary>
+    internal void CommitComposition()
+    {
+        if (!IsHandleCreated) return;
+        IntPtr himc = ImmGetContext(Handle);
+        if (himc == IntPtr.Zero) return;
+        try { ImmNotifyIME(himc, 0x15, 1, 0); } finally { ImmReleaseContext(Handle, himc); } // NI_COMPSTR · CPS_COMPLETE
+    }
+
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WM_IME_STARTCOMPOSITION) IsComposing = true;
-        else if (m.Msg == WM_IME_ENDCOMPOSITION) IsComposing = false;
+        if (m.Msg == WM_IME_STARTCOMPOSITION) imeMsg = true;
+        else if (m.Msg == WM_IME_ENDCOMPOSITION) imeMsg = false;
         if (WheelHook != null && m.Msg == WM_MOUSEWHEEL && (ModifierKeys & Keys.Control) == 0)
         {
             WheelHook((short)((long)m.WParam >> 16));

@@ -82,6 +82,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         Controls.Add(hbar);
         Controls.Add(vbar);
         retry.Tick += (_, _) => { retry.Stop(); Reflow(retryFrom); };
+        zoomTimer.Tick += (_, _) => { zoomTimer.Stop(); if (!zoomDirty) return; zoomDirty = false; Repaginate(); };
         rtfTimer.Tick += (_, _) => { rtfTimer.Stop(); committedFmt = CaptureFmt(); }; // 글 치기를 잠깐 멈추면 되돌리기용 서식을 합쳐 둔다
         contTimer.Tick += (_, _) =>
         {
@@ -465,7 +466,8 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     public void Relayout(bool typing = false)
     {
         LayoutAll();
-        if (!typing && refDirty) { refDirty = false; Repaginate(); } // 쪽 나눔은 100% 기준이라 배율만 바뀐 때는 다시 나누지 않는다
+        if (!typing && refDirty) { refDirty = false; zoomDirty = false; zoomTimer.Stop(); Repaginate(); }
+        else if (!typing && zoomDirty) { zoomTimer.Stop(); zoomTimer.Start(); } // 배율이 바뀌면 화면과 같은 조건으로 쪽을 다시 나눈다(배율을 조절하는 중에는 멈춘 뒤 한 번)
         if (pendingFontRtf is { } fr) { pendingFontRtf = null; ApplyGlobalRtf(fr); ApplyParaToLive(); } // 글꼴을 바꾸며 잠시 지워진 글자 서식을 새 글꼴로 다시 입힌다
     }
 
@@ -531,18 +533,18 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         return refBox;
     }
 
-    private const int RefSlack = 20; // px(100% 기준)
+    private const int RefSlack = 0; // 기준 상자가 화면과 같은 배율 · 크기라서 여유를 둘 필요가 없다
     private int lineTwips;           // 쪽 글 상자의 줄 높이(twip). 100% 기준 상자에서 잰 한 줄 높이를 그대로 "정확히"로 건다
     private string lastLineSig = "";
 
-    /// <summary>숨은 기준 글 상자를 배율 100%의 쪽 크기 · 여백 · 글꼴 · 문단 서식에 맞춘다. 줄 높이가 바뀌었으면 true(쪽 글 상자에도 다시 걸어야 한다).</summary>
+    /// <summary>숨은 기준 글 상자를 화면의 쪽 글 상자와 같은 배율 · 쪽 크기 · 여백 · 글꼴 · 문단 서식에 맞춘다. 줄 높이가 바뀌었으면 true(쪽 글 상자에도 다시 걸어야 한다).</summary>
     private bool SyncRef()
     {
         if (refBox == null) return false;
-        refBox.Width = Math.Max(20, pageW100); refBox.Height = Math.Max(20, pageH100);
         if (font != null && !ReferenceEquals(refBox.Font, font)) refBox.Font = font;
-        refBox.SetSideMargins(sideL100, sideR100);
-        refBox.TopInset = padTop100; refBox.BottomInset = padBottom100 + RefSlack; // 화면 배율에서 줄 위치 반올림이 쌓여 글이 ㄱ자 아래로 넘지 않도록 기준은 조금 일찍 끊는다
+        // 기준 상자는 화면의 쪽 글 상자와 똑같은 크기 · 배율 · 여백으로 둔다. 화면 배율에서는 글자 폭 · 줄 위치가 반올림돼 100%에서 잰 것과 한 줄씩 어긋나므로
+        // (쪽 끝 줄이 ㄱ자 아래로 걸쳤다), 쪽 나눔을 화면과 같은 조건에서 재서 "ㄱ자 안에 들어가는 만큼"만 한 쪽에 담는다.
+        refBox.Width = Math.Max(20, pageW); refBox.Height = Math.Max(20, pageH);
         string paraSig = para == null ? "" : $"{para.Align}{para.Left}{para.Right}{para.FirstMode}{para.FirstPt}{para.LineMode}{para.LinePercent}{para.LinePt}{para.Before}{para.After}{para.UseGrid}{para.KoUnit}{para.EnUnit}{para.MinSpace}";
         bool lineChanged = false;
         if (para != null)
@@ -553,18 +555,30 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             if (lineSig != lastLineSig)
             {
                 lastLineSig = lineSig;
+                try { refBox.ZoomFactor = 1f; } catch { }
+                refBox.SetSideMargins(sideL100, sideR100);
+                refBox.TopInset = padTop100; refBox.BottomInset = padBottom100;
                 refBox.ExactLineTwips = 0;
                 refBox.ApplyParaFormat(para, force: true);
                 int t = MeasureLineTwips(refBox);
                 if (t != lineTwips) { lineTwips = t; lineChanged = true; }
             }
-            refBox.ExactLineTwips = lineTwips;
-            refBox.ApplyParaFormat(para, force: true);
         }
-        string sig = $"{pageW100}x{pageH100}|{sideL100}|{sideR100}|{padTop100}|{padBottom100}|{font?.Name}{font?.SizeInPoints}|{paraSig}"; // 배율에 상관없는 값만
-        if (sig != lastRefSig) { lastRefSig = sig; refDirty = true; }
+        try { refBox.ZoomFactor = Math.Clamp(zoom, 0.2f, 5f); } catch { }
+        refBox.SetSideMargins(sideL, sideR);
+        refBox.TopInset = padTop; refBox.BottomInset = padBottom + RefSlack;
+        if (para != null) { refBox.ExactLineTwips = lineTwips; refBox.ApplyParaFormat(para, force: true); }
+        string sig = $"{pageW100}x{pageH100}|{sideL100}|{sideR100}|{padTop100}|{padBottom100}|{font?.Name}{font?.SizeInPoints}|{paraSig}"; // 배율에 상관없는 값
+        string zsig = zoom.ToString("0.####");
+        if (sig != lastRefSig) { lastRefSig = sig; lastZoomSig = zsig; refDirty = true; }
+        else if (zsig != lastZoomSig) { lastZoomSig = zsig; zoomDirty = true; } // 배율만 바뀐 때: 배율을 조절하는 동안은 기다렸다가 한 번만 다시 나눈다
         return lineChanged;
     }
+
+    private string lastZoomSig = "";
+    private bool zoomDirty;
+    private readonly System.Windows.Forms.Timer zoomTimer = new() { Interval = 250 };
+
 
     /// <summary>글자 400개짜리 한 문단이 여러 줄로 나뉜 것의 첫 두 줄 사이 거리 = 한 줄 높이(twip). 못 쟀으면 0(고정하지 않는다).</summary>
     private static int MeasureLineTwips(PageLockTextBox r)
@@ -709,7 +723,13 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     {
         if (reflowing || pages.Count == 0) return;
         if (!IsHandleCreated) { pendingFull = true; return; }
-        if (pages.Any(p => p.IsComposing)) { retryFrom = Math.Min(retry.Enabled ? retryFrom : from, from); retry.Stop(); retry.Start(); return; }
+        var composing = pages.FirstOrDefault(p => p.IsComposing);
+        if (composing != null)
+        {
+            // 조합이 남은 채 한참 입력이 없으면(쪽 끝에서 멈춤) 조합 중인 글자를 확정해 쪽 나눔이 영영 미뤄지지 않게 한다
+            if (composing.ImeMsgComposing && composing.ImeIdleMs > 1200) composing.CommitComposition();
+            retryFrom = Math.Min(retry.Enabled ? retryFrom : from, from); retry.Stop(); retry.Start(); return;
+        }
         reflowing = true;
         int countBefore = pages.Count;
         var before = Snapshot();
@@ -1420,7 +1440,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { retry.Dispose(); contTimer.Dispose(); rtfTimer.Dispose(); twTimer?.Dispose(); twOverlay?.Close(); twOverlay?.Dispose(); }
+        if (disposing) { retry.Dispose(); zoomTimer.Dispose(); contTimer.Dispose(); rtfTimer.Dispose(); twTimer?.Dispose(); twOverlay?.Close(); twOverlay?.Dispose(); }
         base.Dispose(disposing);
     }
 }
