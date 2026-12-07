@@ -59,7 +59,7 @@ internal sealed partial class EngineView : Control
     // ───────── 글 · 선택 ─────────
 
     public string DocText { get => Doc.Text; set { Doc.SetText(value); caret = anchor = 0; preferPrev = false; preferredX = -1; sx = sy = 0; ResetUndo(); UpdateScroll(); Invalidate(); } }
-    public float Zoom { get => zoom; set { if (!settingZoom) autoFit = false; zoom = Math.Clamp(value, 0.1f, 5f); UpdateScroll(); Invalidate(); } }
+    public float Zoom { get => zoom; set { if (!settingZoom) autoFit = false; zoom = Math.Clamp(value, 0.1f, 5f); UpdateScroll(); PlaceHeader(); Invalidate(); } }
     public int Caret => caret;
     public int SelStart => Math.Min(anchor, caret);
     public int SelLength => Math.Abs(caret - anchor);
@@ -141,7 +141,7 @@ internal sealed partial class EngineView : Control
     /// <summary>한 줄(쪽 격자의 한 행) 전체가 창 안에 들어가는 배율.</summary>
     public float FitPageValue() => Math.Min(FitWidthValue(), (Math.Max(50, Height) - 1f) / Math.Max(1f, (Doc.PageH + 2 * Pad) * DeviceDpi / 96f));
 
-    private void SetZoomInternal(float z) { settingZoom = true; try { zoom = Math.Clamp(z, 0.1f, 5f); UpdateScroll(); Invalidate(); } finally { settingZoom = false; } }
+    private void SetZoomInternal(float z) { settingZoom = true; try { zoom = Math.Clamp(z, 0.1f, 5f); UpdateScroll(); PlaceHeader(); Invalidate(); } finally { settingZoom = false; } }
 
     public void FitWidth() { autoFit = false; SetZoomInternal(FitWidthValue()); }
     public void FitPage() { autoFit = false; SetZoomInternal(FitPageValue()); }
@@ -253,6 +253,7 @@ internal sealed partial class EngineView : Control
         try { rt?.Resize(new SizeI(Math.Max(1, Width), Math.Max(1, Height))); } catch { rt?.Dispose(); rt = null; }
         ApplyAutoFit();
         UpdateScroll();
+        PlaceHeader();
         Invalidate();
     }
 
