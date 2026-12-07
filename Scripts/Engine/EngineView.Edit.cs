@@ -224,8 +224,27 @@ internal sealed partial class EngineView
         return System.Text.Encoding.Unicode.GetString(buf, 0, bytes);
     }
 
+    /// <summary>입력 문제를 찾기 위한 기록(시험 창에서만 켠다): 글자 · 키 · 입력기 메시지와 그때의 조합 구간 · 커서.</summary>
+    public bool LogInput { get; set; }
+    private void LogMsg(ref Message m)
+    {
+        string? what = m.Msg switch
+        {
+            0x0100 => $"WM_KEYDOWN vk=0x{(int)m.WParam:X}",
+            0x0102 => $"WM_CHAR '{(char)(int)m.WParam}' (U+{(int)m.WParam:X4})",
+            0x0286 => $"WM_IME_CHAR '{(char)(int)m.WParam}' (U+{(int)m.WParam:X4})",
+            WM_IME_STARTCOMPOSITION => "WM_IME_STARTCOMPOSITION",
+            WM_IME_ENDCOMPOSITION => "WM_IME_ENDCOMPOSITION",
+            WM_IME_COMPOSITION => $"WM_IME_COMPOSITION flags=0x{(int)m.LParam:X}",
+            _ => null,
+        };
+        if (what == null) return;
+        EngineLog.Write($"[엔진 입력] {what} | 문서 {Doc.Length}자, 커서 {caret}, 조합 {(composing ? $"{compAt}+{compLen}" : "없음")}", null);
+    }
+
     protected override void WndProc(ref Message m)
     {
+        if (LogInput) LogMsg(ref m);
         switch (m.Msg)
         {
             case WM_IME_SETCONTEXT:
@@ -246,6 +265,7 @@ internal sealed partial class EngineView
                         string result = (flags & GCS_RESULTSTR) != 0 ? ImeString(himc, GCS_RESULTSTR) : "";
                         string comp = (flags & GCS_COMPSTR) != 0 ? ImeString(himc, GCS_COMPSTR) : (flags & GCS_RESULTSTR) != 0 ? "" : null!;
                         int curPos = (flags & GCS_CURSORPOS) != 0 ? ImmGetCompositionStringW(himc, GCS_CURSORPOS, null, 0) & 0xFFFF : -1;
+                        if (LogInput) EngineLog.Write($"[엔진 입력]   → 확정 \"{result}\", 조합 \"{comp}\", 조합 커서 {curPos}", null);
                         ImeCompose(result, comp, curPos);
                         PlaceImeWindow(himc);
                     }

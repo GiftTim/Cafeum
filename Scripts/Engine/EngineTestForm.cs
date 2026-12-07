@@ -25,6 +25,7 @@ internal sealed class EngineTestForm : Form
         d.Font = font; d.SizePt = sizePt; d.LinePercent = linePercent;
         if (fmt != null) d.Fmt = fmt;
         Controls.Add(view); Controls.Add(status);
+        view.LogInput = true; // 입력 문제를 찾도록 글자 · 키 · 입력기 메시지를 cafeum.log에 남긴다
         view.DocText = text;
         view.SelectionChanged += (_, _) => UpdateStatus();
         view.DocChanged += (_, _) => { dirty = true; UpdateStatus(); };
