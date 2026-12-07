@@ -13,6 +13,7 @@ internal sealed partial class EngineView
 {
     public bool ReadOnly { get; set; }
     public event EventHandler? DocChanged;
+    private string? lastTextRef;
 
     // ───────── 되돌리기 ─────────
     // 단계마다 글 전체를 들고 있지 않고 "바뀐 부분만"(자리 · 지운 글 · 넣은 글, 그 글의 서식 구간) 기록한다. 800ms 안에 이어 친 글은 한 단계로 묶는다.
@@ -219,6 +220,7 @@ internal sealed partial class EngineView
         EnsureCaretVisible();
         caretOn = true; blink.Stop(); blink.Start();
         DocChanged?.Invoke(this, EventArgs.Empty);
+        if (!ReferenceEquals(lastTextRef, Doc.Text)) { lastTextRef = Doc.Text; OnTextChanged(EventArgs.Empty); } // 글이 바뀌었을 때만 TextChanged
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }

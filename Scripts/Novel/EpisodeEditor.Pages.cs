@@ -20,6 +20,14 @@ internal sealed partial class EpisodeEditor
 
     private int? preColsZoom;
 
+    /// <summary>회차 글 쓰기에 새 편집 엔진(시험)을 쓸지 바꾼다. 켜면 이 회차를 다시 열 때부터 새 엔진으로 열린다(글과 서식 보관본 형식은 같아서 언제든 되돌릴 수 있다).</summary>
+    private void ToggleNewEngine()
+    {
+        settings.NewEditEngine = !settings.NewEditEngine;
+        settings.Save();
+        ShowToast(settings.NewEditEngine ? "새 편집 엔진을 켰어요. 회차를 다시 열면 적용돼요" : "기존 편집기로 돌려놨어요. 회차를 다시 열면 적용돼요", 3200);
+    }
+
     /// <summary>개발 중인 새 편집 엔진으로 이 회차의 복사본을 여는 시험 창(고칠 수 있지만 원래 글은 바뀌지 않고 저장도 하지 않는다).</summary>
     private void OpenEngineTest()
     {

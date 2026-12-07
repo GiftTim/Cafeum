@@ -27,14 +27,15 @@ internal sealed partial class EngineView : Control
     private int caret, anchor;            // 커서 번호, 선택 기준점
     private bool preferPrev;              // 줄이 이어진 곳에서 앞 줄 끝에 커서를 둔다
     private float preferredX = -1;        // 위 · 아래 이동에서 지킬 가로 자리(쪽 안 x)
-    private bool dragging;
+    private bool dragging, mouseSel, typewriterOn;
     private const float Pad = 24f, Gap = 16f;
 
     public Color DeskColor = Color.FromArgb(222, 221, 217);
     public Color PaperColor = Color.FromArgb(253, 252, 250);
     public Color InkColor = Color.FromArgb(40, 40, 40);
     public Color MarkColor = Color.FromArgb(150, 150, 150);
-    public bool ShowMarks = true;
+    public Color EdgeColor = Color.FromArgb(185, 185, 180);
+    public bool ShowMarks { get; set; } = true;
 
     public event EventHandler? SelectionChanged;
 
@@ -43,8 +44,8 @@ internal sealed partial class EngineView : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque | ControlStyles.Selectable, true);
         TabStop = true;
         Controls.Add(vbar); Controls.Add(hbar);
-        vbar.Scroll += (_, _) => { sy = vbar.Value; Invalidate(); };
-        hbar.Scroll += (_, _) => { sx = hbar.Value; Invalidate(); };
+        vbar.Scroll += (_, _) => { sy = vbar.Value; PlaceHeader(); Invalidate(); };
+        hbar.Scroll += (_, _) => { sx = hbar.Value; PlaceHeader(); Invalidate(); };
         blink.Tick += (_, _) => { caretOn = !caretOn; Invalidate(); };
         blink.Start();
     }
@@ -62,7 +63,7 @@ internal sealed partial class EngineView : Control
     public int Caret => caret;
     public int SelStart => Math.Min(anchor, caret);
     public int SelLength => Math.Abs(caret - anchor);
-    public string SelectedText => Doc.Text.Substring(SelStart, SelLength);
+    public string SelectedText { get => Doc.Text.Substring(SelStart, SelLength); set => InsertText(value ?? ""); }
     public bool PreferPrev => preferPrev;
 
     /// <summary>선택을 정한다(anchor에서 caret까지).</summary>
@@ -70,7 +71,7 @@ internal sealed partial class EngineView : Control
     {
         anchor = Math.Clamp(a, 0, Doc.Length); caret = Math.Clamp(b, 0, Doc.Length); preferPrev = prev; typingAttr = null;
         caretOn = true; blink.Stop(); blink.Start();
-        EnsureCaretVisible();
+        EnsureCaretVisible(!mouseSel);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }
@@ -95,10 +96,16 @@ internal sealed partial class EngineView : Control
     private bool HeaderInGrid => cols > 1 && ShowHeader;
     private int Cells => Doc.PageCount + (HeaderInGrid ? 1 : 0);
     private int Rows => (Cells + cols - 1) / cols;
-    private float HeaderBlockH => ShowHeader && cols == 1 ? Doc.PageH + Gap : 0f;      // 1칸일 때 맨 위에 따로 놓는 이름 · 상세 정보 쪽
+    // 이름 · 상세 정보 쪽의 높이: 한 쪽 높이, 붙여 둔 칸(WriterHeader)이 그보다 길면(상세 정보를 펼침) 그만큼
+    private Control? headCtl;
+    private float HeaderH => Math.Max(Doc.PageH, headCtl != null ? headCtl.Height / Math.Max(0.1f, Scale) : 0f);
+    private float HeaderBlockH => ShowHeader && cols == 1 ? HeaderH + Gap : 0f;      // 1칸일 때 맨 위에 따로 놓는 이름 · 상세 정보 쪽
+    private float Row0H => HeaderInGrid ? HeaderH : Doc.PageH;                       // 격자 첫 줄의 높이(이름 쪽이 첫 칸이면 이름 쪽이 더 높을 수 있다)
+    /// <summary>격자 row번째 줄의 위쪽(세계 좌표).</summary>
+    private float RowTop(int row) => Pad + HeaderBlockH + (row == 0 ? 0f : Row0H + Gap + (row - 1) * (Doc.PageH + Gap));
     private float GridW => cols * Doc.PageW + (cols - 1) * ColGap;
     private float WorldW => GridW + 2 * Pad;
-    private float WorldH => Pad * 2 + HeaderBlockH + Rows * Doc.PageH + Math.Max(0, Rows - 1) * Gap;
+    private float WorldH => Pad * 2 + HeaderBlockH + Row0H + Math.Max(0, Rows - 1) * (Doc.PageH + Gap);
     private int ViewW => Math.Max(10, Width - (vbar.Visible ? vbar.Width : 0));
     private int ViewH => Math.Max(10, Height - (hbar.Visible ? hbar.Height : 0));
 
@@ -108,7 +115,7 @@ internal sealed partial class EngineView : Control
     private Vector2 CellOrigin(int cell)
     {
         int row = cell / cols, col = cell % cols;
-        return new Vector2(GridX0 + col * (Doc.PageW + ColGap), Pad + HeaderBlockH + row * (Doc.PageH + Gap));
+        return new Vector2(GridX0 + col * (Doc.PageW + ColGap), RowTop(row));
     }
 
     /// <summary>쪽 page의 왼쪽 위(논리 크기, 세계 좌표).</summary>
@@ -182,11 +189,14 @@ internal sealed partial class EngineView : Control
     {
         if (vbar.Visible) { sy = Math.Clamp(sy + dy, 0, Math.Max(0, vbar.Maximum - vbar.LargeChange + 1)); vbar.Value = (int)sy; }
         if (hbar.Visible) { sx = Math.Clamp(sx + dx, 0, Math.Max(0, hbar.Maximum - hbar.LargeChange + 1)); hbar.Value = (int)sx; }
+        PlaceHeader();
         Invalidate();
     }
 
-    private void EnsureCaretVisible()
+    /// <summary>커서가 화면에 보이게 스크롤한다. 타입라이터가 켜져 있고 recenter이면 커서 줄을 화면 가운데에 둔다.</summary>
+    public void EnsureCaretVisible(bool recenter = true)
     {
+        FlushLayout();
         if (!IsHandleCreated || Doc.Lines.Count == 0) return;
         var c = Doc.CaretPos(caret, preferPrev);
         var o = PageOrigin(c.Page);
@@ -195,7 +205,8 @@ internal sealed partial class EngineView : Control
         int vh = ViewH, vw = ViewW;
         if (vbar.Visible)
         {
-            if (top < sy) sy = top - 8; else if (bottom > sy + vh) sy = bottom - vh + 8;
+            if (typewriterOn && recenter) sy = (top + bottom) / 2f - vh / 2f;                     // 타입라이터: 커서 줄이 늘 화면 가운데
+            else if (top < sy) sy = top - 8; else if (bottom > sy + vh) sy = bottom - vh + 8;
             sy = Math.Clamp(sy, 0, Math.Max(0, vbar.Maximum - vbar.LargeChange + 1)); vbar.Value = (int)sy;
         }
         if (hbar.Visible)
@@ -203,6 +214,7 @@ internal sealed partial class EngineView : Control
             if (left < sx) sx = left - 24; else if (left > sx + vw - 8) sx = left - vw + 40;
             sx = Math.Clamp(sx, 0, Math.Max(0, hbar.Maximum - hbar.LargeChange + 1)); hbar.Value = (int)sx;
         }
+        PlaceHeader();
     }
 
     // ───────── 그리기 ─────────
@@ -221,6 +233,7 @@ internal sealed partial class EngineView : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        FlushLayout();
         if (Width <= 0 || Height <= 0) return;
         try
         {
@@ -252,11 +265,12 @@ internal sealed partial class EngineView : Control
         target.Clear(ToC4(DeskColor));
         target.Transform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(-scrollX, -scrollY);
         using var paper = target.CreateSolidColorBrush(ToC4(PaperColor));
-        using var edge = target.CreateSolidColorBrush(ToC4(Color.FromArgb(185, 185, 180)));
+        using var edge = target.CreateSolidColorBrush(ToC4(EdgeColor));
         using var ink = target.CreateSolidColorBrush(ToC4(InkColor));
         using var mark = target.CreateSolidColorBrush(ToC4(MarkColor));
         using var sel = target.CreateSolidColorBrush(new Color4(0.30f, 0.52f, 0.90f, 0.35f));
         using var cur = target.CreateSolidColorBrush(ToC4(Color.Black));
+        using var bandBrush = target.CreateSolidColorBrush(new Color4(InkColor.R / 255f, InkColor.G / 255f, InkColor.B / 255f, 0.07f));
         var colorBrushes = new Dictionary<int, ID2D1SolidColorBrush>();
         int lo = SelStart, hi = SelStart + SelLength;
         var selRects = hi > lo ? Doc.SelectionRects(lo, hi) : null;
@@ -273,6 +287,12 @@ internal sealed partial class EngineView : Control
             // 선택(글 아래에 깔린다)
             if (selRects != null)
                 foreach (var r in selRects) if (r.Page == pg) target.FillRectangle(new RawRectF(o.X + r.X, o.Y + r.Y, o.X + r.X + r.W, o.Y + r.Y + r.H), sel);
+            // 타입라이터: 커서가 있는 줄을 옅은 띠로 표시한다(쓰는 줄이 늘 화면 가운데에 있다)
+            if (typewriterOn && Doc.Lines.Count > 0)
+            {
+                var bc = Doc.CaretPos(caret, preferPrev);
+                if (bc.Page == pg) target.FillRectangle(new RawRectF(o.X + Doc.MLeft, o.Y + bc.Y, o.X + Doc.PageW - Doc.MRight, o.Y + bc.Y + bc.H), bandBrush);
+            }
             // 글: 쪽에 놓인 줄들을 문단 단위로 묶어 그린다(문단이 쪽에 걸치면 쪽마다 그 쪽 몫의 줄만 보이게 자른다)
             var (first, last) = Doc.PageLines(pg);
             for (int i = first; i >= 0 && i <= last;)
@@ -293,6 +313,15 @@ internal sealed partial class EngineView : Control
                 target.DrawTextLayout(new Vector2(o.X + Doc.MLeft + Doc.Fmt.Left, originY), lay.Layout, ink, DrawTextOptions.None);
                 target.PopAxisAlignedClip();
                 i = j + 1;
+            }
+            // 빈 글 안내(첫 쪽)
+            if (pg == 0 && Doc.Length == 0 && !string.IsNullOrEmpty(Placeholder))
+            {
+                var f = EngineLayout.DWriteFactory;
+                using var pf = f.CreateTextFormat(Doc.Font, null!, Vortice.DirectWrite.FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, Vortice.DirectWrite.FontStretch.Normal, Doc.SizePt * 96f / 72f, "ko-KR");
+                using var pl = f.CreateTextLayout(Placeholder, pf, Doc.BodyW, 200f);
+                using var pbr = target.CreateSolidColorBrush(ToC4(PlaceholderColor));
+                target.DrawTextLayout(new Vector2(o.X + Doc.MLeft + Doc.Fmt.Left + Doc.Fmt.First, o.Y + Doc.MTop), pl, pbr, DrawTextOptions.None);
             }
             // 조합 중인 글자: 밑줄
             if (composing && compLen > 0)
@@ -316,12 +345,13 @@ internal sealed partial class EngineView : Control
     private void DrawHeader(ID2D1RenderTarget t, float scale, float scrollY, int viewH, ID2D1SolidColorBrush paper, ID2D1SolidColorBrush edge, ID2D1SolidColorBrush ink, ID2D1SolidColorBrush mark)
     {
         var o = HeaderOrigin();
-        float top = o.Y * scale - scrollY, bottom = (o.Y + Doc.PageH) * scale - scrollY;
+        float top = o.Y * scale - scrollY, bottom = (o.Y + HeaderH) * scale - scrollY;
         if (bottom < 0 || top > viewH) return;
-        var pr = new RawRectF(o.X, o.Y, o.X + Doc.PageW, o.Y + Doc.PageH);
+        var pr = new RawRectF(o.X, o.Y, o.X + Doc.PageW, o.Y + HeaderH);
         t.FillRectangle(pr, paper);
         t.DrawRectangle(pr, edge, 1f / scale);
         if (ShowMarks) DrawMarks(t, mark, o, scale);
+        if (headCtl != null) return; // 앱의 이름 · 상세 정보 칸이 이 쪽 위에 올라가 있다
         if (HeaderTitle.Length == 0 && HeaderInfo.Length == 0) return;
         var f = EngineLayout.DWriteFactory;
         float w = Doc.BodyW, y = o.Y + Doc.MTop + 8f;
@@ -360,7 +390,7 @@ internal sealed partial class EngineView : Control
         float scale = Scale;
         float wx = (p.X + sx) / scale, wy = (p.Y + sy) / scale;
         // 점이 놓인 격자 칸(행 · 열)을 구하고, 칸 밖(쪽 사이 틈 · 바깥)이면 가장 가까운 칸으로 본다
-        int row = (int)Math.Floor((wy - Pad - HeaderBlockH + Gap / 2f) / (Doc.PageH + Gap));
+        int row = wy < RowTop(1) - Gap / 2f ? 0 : 1 + (int)Math.Floor((wy - RowTop(1) + Gap / 2f) / (Doc.PageH + Gap));
         int col = (int)Math.Floor((wx - GridX0 + ColGap / 2f) / (Doc.PageW + ColGap));
         row = Math.Clamp(row, 0, Rows - 1); col = Math.Clamp(col, 0, cols - 1);
         int cell = Math.Min(row * cols + col, Cells - 1);
@@ -373,10 +403,12 @@ internal sealed partial class EngineView : Control
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        FlushLayout();
         base.OnMouseDown(e);
         Focus();
         CommitComposition();
         if (e.Button != MouseButtons.Left) return;
+        mouseSel = true; // 클릭으로 커서를 옮길 때는 타입라이터 가운데 맞춤으로 튀지 않게
         int idx = IndexAt(e.Location);
         preferredX = -1;
         if (e.Clicks >= 3) { int p = Doc.ParaOf(idx); Select(Doc.ParaStart(p), Doc.ParaEnd(p) + (Doc.ParaEnd(p) < Doc.Length ? 1 : 0)); return; }
@@ -398,11 +430,22 @@ internal sealed partial class EngineView : Control
         if (idx != caret) { caret = idx; preferPrev = false; caretOn = true; SelectionChanged?.Invoke(this, EventArgs.Empty); Invalidate(); }
     }
 
-    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); dragging = false; Capture = false; }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e); dragging = false; Capture = false; mouseSel = false;
+        if (e.Button == MouseButtons.Right && SelectionMenu != null && !ReadOnly)
+        {
+            var menu = new ContextMenuStrip { Font = new Font(Font.FontFamily, 10f) };
+            menu.Items.AddRange(SelectionMenu());
+            menu.Closed += (_, _) => BeginInvoke(new Action(menu.Dispose));
+            menu.Show(this, e.Location);
+        }
+    }
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
+        if (e is HandledMouseEventArgs { Handled: true }) return; // 앱이 이미 처리했다(Ctrl+휠 배율 등)
         if ((ModifierKeys & Keys.Control) != 0) { Zoom = zoom * (e.Delta > 0 ? 1.1f : 1 / 1.1f); return; }
         float step = Doc.LineDip * Scale * 3 * (e.Delta / 120f);
         if ((ModifierKeys & Keys.Shift) != 0) ScrollBy(-step, 0); else ScrollBy(0, -step);
@@ -421,6 +464,7 @@ internal sealed partial class EngineView : Control
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        FlushLayout();
         base.OnKeyDown(e);
         if (e.KeyCode == Keys.ProcessKey) return; // 입력기가 처리하는 키(한글 조합 중)
         if (EditKey(e)) { e.Handled = true; e.SuppressKeyPress = true; return; }

@@ -236,7 +236,7 @@ internal sealed partial class PagedEditor
     }
 
     /// <summary>글을 연 직후: 이 파일의 서식 보관본이 있고 글자가 똑같으면 서식을 쪽마다 입힌다.</summary>
-    internal void LoadFormatSidecar(string path, string text)
+    public void LoadFormatSidecar(string path, string text)
     {
         string? p = EpisodeText.FormatSidecarPath(path);
         if (p == null || !File.Exists(p)) return;

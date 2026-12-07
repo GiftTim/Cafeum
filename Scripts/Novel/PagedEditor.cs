@@ -13,7 +13,7 @@ namespace Cafeum;
 /// PagedEditor.Format.cs는 글자 서식(쪽 사이 옮기기 · 저장 · 되돌리기). 쪽 나눔은 배율 100%인 숨은 기준 상자에서 재서 배율과 상관없이 한 쪽에 같은 글이 들어가게 하고,
 /// 쪽 하나가 넘치면 뒤 쪽까지 밀리는 연쇄는 화면 밖이면 글을 치는 동안 미뤘다가 쉬면 이어서 한다. 되돌리기는 쪽마다가 아니라 글 전체(글 + 커서 + 서식)를 쌓는다.
 /// </summary>
-internal sealed partial class PagedEditor : Control, IEpisodeBox
+internal sealed partial class PagedEditor : Control, IEpisodeSurface
 {
     private const int EM_GETFIRSTVISIBLELINE = 0x00CE, EM_LINESCROLL = 0x00B6;
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
@@ -103,6 +103,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private int PageGap => S(14);
 
     /// <summary>머리(이름 · 상세 정보)를 맨 위 종이로 붙이고 첫 쪽을 만든다.</summary>
+    Control IEpisodeSurface.AsControl => this;
     public void Attach(Control head)
     {
         header = head;
