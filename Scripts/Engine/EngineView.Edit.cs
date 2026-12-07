@@ -114,6 +114,7 @@ internal sealed partial class EngineView
     public void ReplaceRange(int at, int rem, string ins)
     {
         if (ReadOnly) return;
+        pendingAt = -1; pendingLen = 0; // 확정 대기 중이던 조합 글자는 이 편집의 기록에 함께 들어간다
         Doc.Replace(at, rem, ins);
         caret = anchor = Math.Clamp(at + ins.Length, 0, Doc.Length);
         preferPrev = false; preferredX = -1;
@@ -274,7 +275,8 @@ internal sealed partial class EngineView
                     return;
                 }
             case WM_IME_ENDCOMPOSITION:
-                ImeEnd();
+                ImeEnd(deferResult: true);
+                if (pendingLen > 0 && IsHandleCreated) BeginInvoke(new Action(FinalizePending)); // 확정 글자가 곧 오지 않으면 그대로 확정
                 m.Result = IntPtr.Zero; return;
         }
         base.WndProc(ref m);
@@ -303,6 +305,7 @@ internal sealed partial class EngineView
     internal void ImeStart()
     {
         if (ReadOnly) return;
+        FinalizePending(); // 이전 조합의 끝에서 확정 글자를 기다리던 것이 있으면 그대로 확정한다
         if (SelLength > 0) { Doc.Replace(SelStart, SelLength, ""); caret = anchor = Math.Min(caret, anchor); }
         composing = true; compAt = caret; compLen = 0;
     }
@@ -311,7 +314,15 @@ internal sealed partial class EngineView
     internal void ImeCompose(string result, string? comp, int cursor = -1)
     {
         if (ReadOnly) return;
-        if (!composing) ImeStart();
+        if (!composing)
+        {
+            if (pendingLen > 0 && pendingAt >= 0)
+            {
+                // 입력기가 "조합 끝"을 먼저 보내고 확정 글자를 그 뒤에 보냈다(스페이스로 끝낼 때) → 남아 있던 조합 글자 자리에서 확정 글자로 바꾼다
+                composing = true; compAt = pendingAt; compLen = pendingLen; pendingAt = -1; pendingLen = 0;
+            }
+            else ImeStart();
+        }
         if (result.Length > 0)
         {
             Doc.Replace(compAt, compLen, result);          // 조합 중이던 글자를 확정 글자로
@@ -329,19 +340,32 @@ internal sealed partial class EngineView
         Changed();
     }
 
-    /// <summary>조합 끝: 조합 글자가 남아 있으면 그대로 확정한다(취소였다면 이미 지워져 있다).</summary>
-    internal void ImeEnd()
+    // 입력기는 스페이스 · 엔터로 글자를 끝낼 때 "조합 끝(END)" 뒤에 "확정 글자(RESULT)"를 보낸다(순서가 거꾸로다).
+    // 그래서 END에서 남은 조합 글자를 바로 확정해 버리면 뒤이어 오는 확정 글자가 한 번 더 들어가 "를를"처럼 두 번 적힌다.
+    // → END에서는 남은 글자를 "확정 대기"로만 두고, 곧이어 확정 글자가 오면 그 자리에서 바꾸고, 안 오면 그대로 확정한다.
+    private int pendingAt = -1, pendingLen;
+
+    /// <summary>확정 대기 중인 조합 글자를 그대로 확정한다(되돌리기에 기록).</summary>
+    private void FinalizePending()
     {
-        if (!composing) return;
-        if (compLen > 0) { caret = anchor = compAt + compLen; RecordEdit(); }
+        if (pendingLen > 0) { RecordEdit(); }
+        pendingAt = -1; pendingLen = 0;
+    }
+
+    /// <summary>조합 끝. deferResult가 참이면(입력기 메시지) 남은 글자는 확정 글자를 기다리고, 아니면 그대로 확정한다.</summary>
+    internal void ImeEnd(bool deferResult = false)
+    {
+        if (!composing) { if (!deferResult) FinalizePending(); return; }
+        if (compLen > 0) { pendingAt = compAt; pendingLen = compLen; caret = anchor = compAt + compLen; }
         composing = false; compLen = 0; compAt = caret;
+        if (!deferResult) FinalizePending();
         Changed();
     }
 
     /// <summary>조합 중인 글자를 지금 모습 그대로 확정하고 조합을 끝낸다(마우스 · 화살표 · 되돌리기 같은 다른 동작 전에 부른다).</summary>
     public void CommitComposition()
     {
-        if (!composing) return;
+        if (!composing) { FinalizePending(); return; }
         IntPtr himc = IsHandleCreated ? ImmGetContext(Handle) : IntPtr.Zero;
         if (himc != IntPtr.Zero)
         {

@@ -96,6 +96,22 @@ static class Stage2
         w.DocText = "가나다라"; w.Select(1, 3); w.ImeStart(); w.ImeCompose("", "ㅎ"); w.ImeCompose("하", ""); w.ImeEnd();
         Console.WriteLine($"    선택 위에서 조합 뒤: [{w.Doc.Text}] (기대 [가하라])");
 
+        // C2. 실제 입력기의 순서(로그로 확인): 스페이스로 끝낼 때는 "조합 끝"이 먼저 오고 "확정 글자"가 그 뒤에 온다. 한 번만 들어가야 한다
+        var x = new EngineView { Width = 900, Height = 700 };
+        x.DocText = "";
+        x.ImeStart(); x.ImeCompose("", "ㄱ"); x.ImeCompose("", "그"); x.ImeCompose("", "글");
+        x.ImeCompose("글", "");                                  // 글 확정 (다음 글자 시작 전 흐름)
+        x.ImeCompose("", "ㅈ"); x.ImeCompose("", "자"); x.ImeCompose("", "잘");
+        x.ImeEnd(deferResult: true);                              // 조합 끝(확정 글자보다 먼저)
+        x.ImeCompose("자", "");                                  // 확정 글자
+        x.InsertText(" ");                                        // 스페이스
+        x.ImeStart(); x.ImeCompose("", "ㄹ"); x.ImeCompose("", "를");
+        x.ImeEnd(deferResult: true); x.ImeCompose("를", ""); x.InsertText(" ");
+        Console.WriteLine($"[C2] 실제 입력기 순서: [{x.Doc.Text}] (기대 [글자 를 ]처럼 글자가 두 번 적히지 않음), 커서 {x.Caret}");
+        // 확정 글자가 안 오는 경우(조합 끝만 오고 끝)
+        var y = new EngineView { Width = 900, Height = 700 };
+        y.DocText = ""; y.ImeStart(); y.ImeCompose("", "한"); y.ImeEnd(deferResult: true); y.CommitComposition();
+        Console.WriteLine($"     확정 글자 없이 끝: [{y.Doc.Text}] 되돌리기 {(y.CanUndo ? "있음" : "없음")}");
         // D. 들여쓰기: 첫 줄 시작 x가 들여쓰기만큼, 커서가 문단 맨 앞이면 들여쓴 자리
         var fd = Make("들여쓰기를 확인합니다. 둘째 줄이 넘어가도록 아주아주 긴 글을 적어서 한 문단이 여러 줄이 되게 만듭니다. 줄바꿈 뒤 줄은 들여쓰지 않아야 합니다 그래서 길게 길게 계속 적습니다.\n두번째", fmt);
         var c0 = fd.CaretPos(0); var l1 = fd.Lines[1];
