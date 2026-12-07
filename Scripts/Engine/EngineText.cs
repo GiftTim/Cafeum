@@ -37,7 +37,17 @@ internal sealed class EngineText : IDisposable
     public void Dispose() { foreach (var p in paras) p.Dispose(); paras.Clear(); }
 
     /// <summary>글을 통째로 넣고 전부 다시 배치한다.</summary>
-    public void SetText(string text) { Text = text ?? ""; Relayout(); }
+    /// <summary>글자 서식 구간(글 전체를 빈틈없이 덮는다). 글을 고치면 같이 움직인다.</summary>
+    public FormatRuns Runs { get; private set; } = new();
+
+    /// <summary>글을 통째로 넣고 전부 다시 배치한다(서식은 모두 기본으로).</summary>
+    public void SetText(string text) { Text = text ?? ""; Runs = new FormatRuns(Text.Length); Relayout(); }
+
+    /// <summary>서식 구간을 통째로 바꾸고(글은 그대로) 다시 배치한다.</summary>
+    public void SetRuns(FormatRuns runs) { Runs = runs; Relayout(); }
+
+    private ParaLayout MakePara(string t, int absStart) =>
+        EngineLayout.Layout(t, Font, SizePt, BodyW, LineDip, CharWrap, Fmt, Runs.AllDefault ? null : Runs.Slice(absStart, t.Length));
 
     /// <summary>설정(쪽 크기 · 글꼴 · 줄 간격 …)이 바뀌었을 때 전부 다시 배치한다.</summary>
     public void Relayout()
@@ -51,7 +61,7 @@ internal sealed class EngineText : IDisposable
             int nl = Text.IndexOf('\n', pos);
             string t = nl < 0 ? Text.Substring(pos) : Text.Substring(pos, nl - pos);
             starts.Add(pos);
-            paras.Add(EngineLayout.Layout(t, Font, SizePt, BodyW, LineDip, CharWrap, Fmt));
+            paras.Add(MakePara(t, pos));
             if (nl < 0) break;
             pos = nl + 1;
         }
@@ -61,16 +71,26 @@ internal sealed class EngineText : IDisposable
 
     public ParaFmt Fmt = new();
 
-    /// <summary>글 [at, at+rem)을 ins로 바꾼다. 바뀐 문단만 다시 배치하고 쪽을 다시 나눈다(글 전체를 다시 배치하지 않는다).</summary>
-    public void Replace(int at, int rem, string ins)
+    /// <summary>글 [at, at+rem)을 ins로 바꾼다. 바뀐 문단만 다시 배치하고 쪽을 다시 나눈다(글 전체를 다시 배치하지 않는다).
+    /// 넣은 글의 서식은 attr(없으면 앞 글자의 서식을 이어받는다).</summary>
+    public void Replace(int at, int rem, string ins, Attr? attr = null)
     {
         at = Math.Clamp(at, 0, Text.Length); rem = Math.Clamp(rem, 0, Text.Length - at);
         if (rem == 0 && ins.Length == 0) return;
+        var insAttr = attr ?? Runs.Inherit(at);
+        Runs.Delete(at, rem);
+        Runs.Insert(at, ins.Length, insAttr);
         int p0 = ParaOf(at), p1 = ParaOf(at + rem);
         int regionStart = paraStart[p0];
         int oldEnd = ParaEnd(p1);
         Text = string.Concat(Text.AsSpan(0, at), ins, Text.AsSpan(at + rem));
         int newEnd = oldEnd - rem + ins.Length;
+        RebuildParas(p0, p1, regionStart, newEnd);
+    }
+
+    /// <summary>문단 p0~p1(이전 번호)을 [regionStart, newEnd) 구간의 글로 다시 만들어 끼워 넣고 쪽을 다시 나눈다.</summary>
+    private void RebuildParas(int p0, int p1, int regionStart, int newEnd)
+    {
         string region = Text.Substring(regionStart, newEnd - regionStart);
         for (int i = p0; i <= p1; i++) paras[i].Dispose();
         paras.RemoveRange(p0, p1 - p0 + 1);
@@ -80,7 +100,7 @@ internal sealed class EngineText : IDisposable
         {
             int nl = region.IndexOf('\n', pos);
             string t = nl < 0 ? region.Substring(pos) : region.Substring(pos, nl - pos);
-            news.Add(EngineLayout.Layout(t, Font, SizePt, BodyW, LineDip, CharWrap, Fmt));
+            news.Add(MakePara(t, regionStart + pos));
             if (nl < 0) break;
             pos = nl + 1;
         }
@@ -92,6 +112,31 @@ internal sealed class EngineText : IDisposable
         paraStart = starts;
         Paginate();
     }
+
+    /// <summary>[at, at+len)의 글자 서식을 f로 바꾸고 걸린 문단을 다시 배치한다(글은 그대로).</summary>
+    public void ApplyFormat(int at, int len, Func<Attr, Attr> f)
+    {
+        at = Math.Clamp(at, 0, Text.Length); len = Math.Clamp(len, 0, Text.Length - at);
+        if (len == 0) return;
+        Runs.Apply(at, len, f);
+        RelayoutRange(at, at + len);
+    }
+
+    /// <summary>[at, at+len)의 서식을 떠 둔 구간 목록으로 되돌려 놓는다(되돌리기용).</summary>
+    public void SetRegion(int at, int len, List<(int Len, Attr A)> region)
+    {
+        at = Math.Clamp(at, 0, Text.Length); len = Math.Clamp(len, 0, Text.Length - at);
+        if (len == 0) return;
+        Runs.SetRegion(at, len, region);
+        RelayoutRange(at, at + len);
+    }
+
+    private void RelayoutRange(int a, int b)
+    {
+        int p0 = ParaOf(a), p1 = ParaOf(b);
+        RebuildParas(p0, p1, paraStart[p0], ParaEnd(p1));
+    }
+
 
     private void Paginate()
     {

@@ -68,7 +68,7 @@ internal sealed partial class EngineView : Control
     /// <summary>선택을 정한다(anchor에서 caret까지).</summary>
     public void Select(int a, int b, bool prev = false)
     {
-        anchor = Math.Clamp(a, 0, Doc.Length); caret = Math.Clamp(b, 0, Doc.Length); preferPrev = prev;
+        anchor = Math.Clamp(a, 0, Doc.Length); caret = Math.Clamp(b, 0, Doc.Length); preferPrev = prev; typingAttr = null;
         caretOn = true; blink.Stop(); blink.Start();
         EnsureCaretVisible();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -200,6 +200,7 @@ internal sealed partial class EngineView : Control
         using var mark = target.CreateSolidColorBrush(ToC4(MarkColor));
         using var sel = target.CreateSolidColorBrush(new Color4(0.30f, 0.52f, 0.90f, 0.35f));
         using var cur = target.CreateSolidColorBrush(ToC4(Color.Black));
+        var colorBrushes = new Dictionary<int, ID2D1SolidColorBrush>();
         int lo = SelStart, hi = SelStart + SelLength;
         var selRects = hi > lo ? Doc.SelectionRects(lo, hi) : null;
         for (int pg = 0; pg < Doc.PageCount; pg++)
@@ -225,6 +226,11 @@ internal sealed partial class EngineView : Control
                 float yTop = Doc.Lines[i].Y, yBot = Doc.Lines[j].Y + Doc.Lines[j].Height;
                 float originY = o.Y + yTop - lay.Lines[g0.Line].Top;
                 var clip = new RawRectF(o.X, o.Y + yTop, o.X + Doc.PageW, o.Y + yBot);
+                foreach (var (cs, cl, col) in lay.ColorRuns)
+                {
+                    if (!colorBrushes.TryGetValue(col, out var cbr)) colorBrushes[col] = cbr = target.CreateSolidColorBrush(ToC4(Color.FromArgb(col)));
+                    lay.Layout.SetDrawingEffect(cbr, new Vortice.DirectWrite.TextRange((uint)cs, (uint)cl)); // 글자색은 그릴 때 이 붓으로
+                }
                 target.PushAxisAlignedClip(clip, Vortice.Direct2D1.AntialiasMode.Aliased);
                 target.DrawTextLayout(new Vector2(o.X + Doc.MLeft + Doc.Fmt.Left, originY), lay.Layout, ink, DrawTextOptions.None);
                 target.PopAxisAlignedClip();
@@ -245,6 +251,7 @@ internal sealed partial class EngineView : Control
                 }
             }
         }
+        foreach (var cb in colorBrushes.Values) cb.Dispose();
     }
 
     private void DrawMarks(ID2D1RenderTarget t, ID2D1SolidColorBrush b, Vector2 o, float scale)

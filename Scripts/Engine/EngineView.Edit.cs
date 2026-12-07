@@ -15,11 +15,18 @@ internal sealed partial class EngineView
     public event EventHandler? DocChanged;
 
     // ───────── 되돌리기 ─────────
-    // 단계마다 글 전체를 들고 있지 않고 "바뀐 부분만"(자리 · 지운 글 · 넣은 글) 기록한다. 800ms 안에 이어 친 글은 한 단계로 묶는다.
-    private sealed class Edit { public int At; public string Old = "", New = ""; public int CaretBefore, CaretAfter; }
+    // 단계마다 글 전체를 들고 있지 않고 "바뀐 부분만"(자리 · 지운 글 · 넣은 글, 그 글의 서식 구간) 기록한다. 800ms 안에 이어 친 글은 한 단계로 묶는다.
+    // 서식만 바꾼 단계(굵게 · 색 …)는 글 없이 서식 구간만 기록한다(FormatOnly).
+    private sealed class Edit
+    {
+        public int At; public string Old = "", New = ""; public int CaretBefore, CaretAfter;
+        public List<(int Len, Attr A)> OldRuns = new(), NewRuns = new();
+        public bool FormatOnly; public int FmtLen;
+    }
     private readonly List<Edit> undo = new(), redo = new();
     private Edit? openEdit;
     private string committedText = "";
+    private List<(int Len, Attr A)> committedRuns = new(), groupBaseRuns = new();
     private int committedCaret;
     private long lastEdit;
     public int UndoGroupMs = 800;
@@ -33,15 +40,39 @@ internal sealed partial class EngineView
     {
         undo.Clear(); redo.Clear(); openEdit = null; lastEdit = 0;
         committedText = Doc.Text; groupBase = committedText; committedCaret = caret;
-        compLen = 0; compAt = 0;
+        committedRuns = Doc.Runs.Snapshot(0, Doc.Length); groupBaseRuns = committedRuns;
+        compLen = 0; compAt = 0; typingAttr = null;
     }
 
     private static void Diff(string a, string b, Edit e)
     {
         int p = a.AsSpan().CommonPrefixLength(b.AsSpan());
         int max = Math.Min(a.Length, b.Length) - p, s = 0;
-        while (s < max && a[a.Length - 1 - s] == b[b.Length - 1 - s]) s++;
+        // 뒤에서부터 같은 글자 수: 한 글자씩 보면 큰 글에서 느리니 덩어리로 견주고, 다른 덩어리에서만 글자 단위로 본다
+        while (s < max)
+        {
+            int n = Math.Min(512, max - s);
+            var sa = a.AsSpan(a.Length - s - n, n); var sb = b.AsSpan(b.Length - s - n, n);
+            if (sa.SequenceEqual(sb)) { s += n; continue; }
+            for (int k = n - 1; k >= 0 && sa[k] == sb[k]; k--) s++;
+            break;
+        }
         e.At = p; e.Old = a.Substring(p, a.Length - p - s); e.New = b.Substring(p, b.Length - p - s);
+    }
+
+    /// <summary>떠 둔 전체 서식 구간에서 [at, at+len)만 잘라 낸다.</summary>
+    private static List<(int Len, Attr A)> RunSlice(List<(int Len, Attr A)> all, int at, int len)
+    {
+        var res = new List<(int, Attr)>();
+        int pos = 0;
+        foreach (var (l, a) in all)
+        {
+            int s = Math.Max(at, pos), e = Math.Min(at + len, pos + l);
+            if (e > s) res.Add((e - s, a));
+            pos += l;
+            if (pos >= at + len) break;
+        }
+        return res;
     }
 
     /// <summary>글이 바뀐 것을 되돌리기 기록에 남긴다(조합 중에는 부르지 않는다).</summary>
@@ -50,7 +81,7 @@ internal sealed partial class EngineView
         long now = Environment.TickCount64;
         if (openEdit == null || now - lastEdit > UndoGroupMs)
         {
-            groupBase = committedText;
+            groupBase = committedText; groupBaseRuns = committedRuns;
             openEdit = new Edit { CaretBefore = committedCaret };
             undo.Add(openEdit);
             if (undo.Count > 100) undo.RemoveAt(0);
@@ -58,8 +89,11 @@ internal sealed partial class EngineView
         }
         lastEdit = now;
         Diff(groupBase, Doc.Text, openEdit);
+        openEdit.OldRuns = RunSlice(groupBaseRuns, openEdit.At, openEdit.Old.Length);
+        openEdit.NewRuns = Doc.Runs.Snapshot(openEdit.At, openEdit.New.Length);
         openEdit.CaretAfter = caret;
         committedText = Doc.Text; committedCaret = caret;
+        committedRuns = Doc.Runs.Snapshot(0, Doc.Length);
     }
 
     public void Undo()
@@ -67,9 +101,14 @@ internal sealed partial class EngineView
         if (ReadOnly || undo.Count == 0) return;
         CommitComposition();
         var e = undo[^1];
-        if (!Matches(e.At, e.New)) { undo.Clear(); redo.Clear(); return; }
+        if (e.FormatOnly) { Doc.SetRegion(e.At, e.FmtLen, e.OldRuns); }
+        else
+        {
+            if (!Matches(e.At, e.New)) { undo.Clear(); redo.Clear(); return; }
+            Doc.Replace(e.At, e.New.Length, e.Old);
+            Doc.SetRegion(e.At, e.Old.Length, e.OldRuns);
+        }
         undo.RemoveAt(undo.Count - 1);
-        Doc.Replace(e.At, e.New.Length, e.Old);
         redo.Add(e);
         AfterRestore(e.CaretBefore);
     }
@@ -79,9 +118,14 @@ internal sealed partial class EngineView
         if (ReadOnly || redo.Count == 0) return;
         CommitComposition();
         var e = redo[^1];
-        if (!Matches(e.At, e.Old)) { undo.Clear(); redo.Clear(); return; }
+        if (e.FormatOnly) { Doc.SetRegion(e.At, e.FmtLen, e.NewRuns); }
+        else
+        {
+            if (!Matches(e.At, e.Old)) { undo.Clear(); redo.Clear(); return; }
+            Doc.Replace(e.At, e.Old.Length, e.New);
+            Doc.SetRegion(e.At, e.New.Length, e.NewRuns);
+        }
         redo.RemoveAt(redo.Count - 1);
-        Doc.Replace(e.At, e.Old.Length, e.New);
         undo.Add(e);
         AfterRestore(e.CaretAfter);
     }
@@ -90,12 +134,81 @@ internal sealed partial class EngineView
 
     private void AfterRestore(int caretAt)
     {
-        openEdit = null; lastEdit = 0;
+        openEdit = null; lastEdit = 0; typingAttr = null;
         committedText = Doc.Text; groupBase = committedText;
+        committedRuns = Doc.Runs.Snapshot(0, Doc.Length); groupBaseRuns = committedRuns;
         int c = Math.Clamp(caretAt, 0, Doc.Length);
         caret = anchor = c; preferPrev = false; preferredX = -1; committedCaret = c;
         Changed();
     }
+
+    // ───────── 글자 서식 ─────────
+
+    /// <summary>선택이 없을 때 서식을 켜거나 끄면 그 뒤에 치는 글에 적용된다(커서를 옮기면 풀린다).</summary>
+    private Attr? typingAttr;
+
+    /// <summary>커서(또는 선택 맨 앞 글자)의 서식 — 서식 단추의 켜짐 표시에 쓴다.</summary>
+    public Attr CurrentAttr => typingAttr ?? (SelLength > 0 ? Doc.Runs.AttrAt(SelStart) : Doc.Runs.Inherit(caret));
+
+    /// <summary>선택한 글(없으면 이어 칠 글)의 서식을 f로 바꾼다. 되돌리기 한 단계로 기록한다.</summary>
+    public void ApplyAttr(Func<Attr, Attr> f)
+    {
+        if (ReadOnly) return;
+        CommitComposition();
+        if (SelLength == 0) { typingAttr = f(typingAttr ?? Doc.Runs.Inherit(caret)); Changed(); return; }
+        int at = SelStart, len = SelLength;
+        var before = Doc.Runs.Snapshot(at, len);
+        Doc.ApplyFormat(at, len, f);
+        var after = Doc.Runs.Snapshot(at, len);
+        if (before.SequenceEqual(after)) { Changed(); return; }
+        undo.Add(new Edit { At = at, FormatOnly = true, FmtLen = len, OldRuns = before, NewRuns = after, CaretBefore = caret, CaretAfter = caret });
+        if (undo.Count > 100) undo.RemoveAt(0);
+        redo.Clear();
+        openEdit = null; lastEdit = 0;
+        committedText = Doc.Text; groupBase = committedText;
+        committedRuns = Doc.Runs.Snapshot(0, Doc.Length); groupBaseRuns = committedRuns;
+        Changed();
+    }
+
+    private bool SelAll(Func<Attr, bool> pred) => SelLength > 0 ? Doc.Runs.All(SelStart, SelLength, pred) : pred(typingAttr ?? Doc.Runs.Inherit(caret));
+
+    public void ToggleBold() { bool on = !SelAll(a => a.Bold); ApplyAttr(a => a with { Bold = on }); }
+    public void ToggleItalic() { bool on = !SelAll(a => a.Italic); ApplyAttr(a => a with { Italic = on }); }
+    public void ToggleUnderline() { bool on = !SelAll(a => a.Underline); ApplyAttr(a => a with { Underline = on }); }
+    public void ToggleStrike() { bool on = !SelAll(a => a.Strike); ApplyAttr(a => a with { Strike = on }); }
+    /// <summary>글자색을 바꾼다(색 없음 = 기본색으로).</summary>
+    public void SetColor(Color? c) { int v = c is { } cc ? cc.ToArgb() : 0; ApplyAttr(a => a with { Color = v }); }
+
+    // ───────── 서식 보관본(.rtf) ─────────
+
+    /// <summary>RTF를 읽어 서식을 입힌다. RTF의 글이 지금 글과 같을 때만 쓰고(원고가 우선), 아니면 false.</summary>
+    public bool LoadRtf(string rtf)
+    {
+        var r = EngineRtf.Read(rtf, InkColor.ToArgb());
+        if (r == null) return false;
+        var (t, runs) = r.Value;
+        string cur = Doc.Text;
+        if (t != cur)
+        {
+            // RTF의 끝 문단 끝(\par)이 글 끝에 줄바꿈을 하나 더 만드는 경우가 있다
+            if (t.Length == cur.Length + 1 && t.EndsWith('\n') && t.AsSpan(0, cur.Length).SequenceEqual(cur))
+            {
+                var cut = new FormatRuns(cur.Length);
+                int pos = 0;
+                foreach (var (l, a) in runs.All()) { int e = Math.Min(pos + l, cur.Length); if (e > pos && !a.IsDefault) cut.Apply(pos, e - pos, _ => a); pos += l; }
+                runs = cut;
+            }
+            else return false;
+        }
+        Doc.SetRuns(runs);
+        ResetUndo();
+        UpdateScroll(); Invalidate();
+        return true;
+    }
+
+    /// <summary>서식을 RTF로 내보낸다(서식이 없으면 빈 문자열).</summary>
+    public string ExportRtf() => EngineRtf.Write(Doc.Text, Doc.Runs, Doc.Font, Doc.SizePt, InkColor.ToArgb());
+
 
     // ───────── 글 고치기 ─────────
 
@@ -115,7 +228,7 @@ internal sealed partial class EngineView
     {
         if (ReadOnly) return;
         pendingAt = -1; pendingLen = 0; // 확정 대기 중이던 조합 글자는 이 편집의 기록에 함께 들어간다
-        Doc.Replace(at, rem, ins);
+        Doc.Replace(at, rem, ins, typingAttr);
         caret = anchor = Math.Clamp(at + ins.Length, 0, Doc.Length);
         preferPrev = false; preferredX = -1;
         RecordEdit();
@@ -189,6 +302,9 @@ internal sealed partial class EngineView
             case Keys.X when ctrl: Cut(); return true;
             case Keys.V when ctrl: Paste(); return true;
             case Keys.Insert when shift: Paste(); return true;
+            case Keys.B when ctrl: ToggleBold(); return true;
+            case Keys.I when ctrl: ToggleItalic(); return true;
+            case Keys.U when ctrl: ToggleUnderline(); return true;
             case Keys.Z when ctrl && !shift: Undo(); return true;
             case Keys.Y when ctrl: Redo(); return true;
             case Keys.Z when ctrl && shift: Redo(); return true;
@@ -325,14 +441,14 @@ internal sealed partial class EngineView
         }
         if (result.Length > 0)
         {
-            Doc.Replace(compAt, compLen, result);          // 조합 중이던 글자를 확정 글자로
+            Doc.Replace(compAt, compLen, result, typingAttr);          // 조합 중이던 글자를 확정 글자로
             compAt += result.Length; compLen = 0;
             caret = anchor = compAt; preferPrev = false; preferredX = -1;
             RecordEdit();                                  // 확정된 때 한 번 기록
         }
         if (comp != null && (comp.Length != compLen || !string.Equals(Doc.Text.Substring(compAt, compLen), comp)))
         {
-            Doc.Replace(compAt, compLen, comp);
+            Doc.Replace(compAt, compLen, comp, typingAttr);
             compLen = comp.Length;
             int cp = cursor >= 0 ? Math.Min(cursor, comp.Length) : comp.Length;
             caret = anchor = compAt + cp; preferPrev = false;

@@ -21,6 +21,8 @@ internal sealed class ParaLayout : IDisposable
     public float Height { get; }
     public string Text { get; }
     public int Pre { get; }
+    /// <summary>글자색이 있는 구간(배치 글 번호 기준: 시작 · 길이 · ARGB). 그릴 때 붓을 입힌다.</summary>
+    public List<(int Start, int Len, int Color)> ColorRuns { get; } = new();
     public ParaLayout(string text, int pre, IDWriteTextFormat format, IDWriteTextLayout layout, LineSpan[] lines, float height) { Text = text; Pre = pre; Format = format; Layout = layout; Lines = lines; Height = height; }
     public void Dispose() { Layout.Dispose(); Format.Dispose(); }
 
@@ -50,7 +52,7 @@ internal static class EngineLayout
     public static IDWriteFactory DWriteFactory => Factory;
 
     /// <summary>글 text를 폭 widthDip의 칸에 배치한다. sizePt는 글자 크기(pt), lineHeightDip는 한 줄의 높이. fmt가 있으면 들여쓰기 · 정렬을 적용한다.</summary>
-    public static ParaLayout Layout(string text, string fontName, float sizePt, float widthDip, float lineHeightDip, bool charWrap = true, ParaFmt? fmt = null)
+    public static ParaLayout Layout(string text, string fontName, float sizePt, float widthDip, float lineHeightDip, bool charWrap = true, ParaFmt? fmt = null, List<(int Start, int Len, Attr A)>? runs = null)
     {
         fmt ??= new ParaFmt();
         float sizeDip = sizePt * 96f / 72f;
@@ -71,6 +73,18 @@ internal static class EngineLayout
             float got = hm0.Width;
             if (got > 0.05f && Math.Abs(got - fmt.First) > 0.2f) layout.SetFontSize(fmt.First * fmt.First / got, range);
         }
+        // 글자 서식(굵게 · 기울임 · 밑줄 · 취소선): 글자 폭에 영향을 주므로 줄 나눔을 재기 전에 건다. 글자색은 그릴 때 붓으로 입힌다
+        var colorRuns = new List<(int, int, int)>();
+        if (runs != null)
+            foreach (var (rs, rl, a) in runs)
+            {
+                var tr = new TextRange((uint)(rs + pre), (uint)rl);
+                if (a.Bold) layout.SetFontWeight(FontWeight.Bold, tr);
+                if (a.Italic) layout.SetFontStyle(Vortice.DirectWrite.FontStyle.Italic, tr);
+                if (a.Underline) layout.SetUnderline(true, tr);
+                if (a.Strike) layout.SetStrikethrough(true, tr);
+                if (a.Color != 0) colorRuns.Add((rs + pre, rl, a.Color));
+            }
         var metrics = new LineMetrics[Math.Max(1, (int)layout.Metrics.LineCount)];
         layout.GetLineMetrics(metrics, out uint lineCount);
         if (lineCount < metrics.Length) Array.Resize(ref metrics, (int)lineCount);
@@ -86,7 +100,9 @@ internal static class EngineLayout
             lines[i] = new LineSpan(start, lineLen, top, metrics[i].Height);
             pos += (int)metrics[i].Length; top += metrics[i].Height;
         }
-        return new ParaLayout(text, pre, format, layout, lines, top);
+        var pl = new ParaLayout(text, pre, format, layout, lines, top);
+        pl.ColorRuns.AddRange(colorRuns);
+        return pl;
     }
 }
 
