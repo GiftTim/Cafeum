@@ -102,6 +102,7 @@ internal sealed partial class EpisodeEditor
         {
             if (textChanged)
             {
+                if (ChangedOutside() && !ResolveOutsideChange(content, closing)) return;
                 var enc = SafeFile.PickEncoding(content, saveEncoding);
                 if (!ReferenceEquals(enc, saveEncoding))
                 {
@@ -111,6 +112,7 @@ internal sealed partial class EpisodeEditor
                 }
                 SafeFile.WriteAllText(path, EpisodeText.ToCrlf(content), saveEncoding); // 임시 파일에 다 쓴 뒤 바꿔치기
                 savedSnapshot = content;
+                diskStamp = StampOf(path);
             }
             try { var rtf = editor.Rtf; if (rtf != null) EpisodeText.SaveFormatSidecar(path, PagedEditor.RtfHasFormat(rtf) ? rtf : ""); } // 서식(굵게 · 글자색 …)은 옆 .rtf에 보관한다. 합치지 못했으면(null) 있던 서식 파일을 그대로 둔다
             catch (Exception ex)
@@ -127,6 +129,41 @@ internal sealed partial class EpisodeEditor
             ShowToast($"저장하지 못했어요: {ex.Message}", 4000);
             if (closing && textChanged) SaveRescueCopy(content, ex);
         }
+    }
+
+    private static (DateTime, long)? StampOf(string? p)
+    {
+        try { var fi = new FileInfo(p ?? ""); return fi.Exists ? (fi.LastWriteTimeUtc, fi.Length) : null; }
+        catch { return null; }
+    }
+
+    /// <summary>우리가 마지막으로 읽거나 쓴 뒤에 다른 프로그램(클라우드 동기화 · 다른 편집기)이 파일을 바꿨는가. 파일이 없어졌으면 바뀐 것으로 치지 않는다(그냥 다시 만든다).</summary>
+    private bool ChangedOutside()
+    {
+        if (diskStamp is not { } was || StampOf(path) is not { } now || now == was) return false;
+        try
+        {
+            // 시각만 바뀌고 글은 그대로면(동기화 프로그램이 건드린 경우) 묻지 않는다
+            string disk = EpisodeText.ReadDetectEncoding(path!, null, CancellationToken.None).Text.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (disk == savedSnapshot) { diskStamp = now; return false; }
+        }
+        catch { }
+        return true;
+    }
+
+    /// <summary>밖에서 바뀐 파일을 덮어쓰기 전에 묻는다. 저장해도 되면 true.
+    /// [예] 내 글로 덮어쓴다. [아니오] 파일은 그대로 두고 내 글은 복구 폴더에 사본으로 남긴 뒤(닫는 중이 아니면) 밖에서 바뀐 글을 불러온다.</summary>
+    private bool ResolveOutsideChange(string content, bool closing)
+    {
+        string name = Path.GetFileName(path ?? "");
+        var ans = MessageBox.Show(this,
+            $"'{name}'이(가) 쓰는 동안 다른 곳에서 바뀌었어요.\n\n[예] 지금 쓴 글로 덮어써요\n[아니오] 파일은 그대로 두고, 지금 쓴 글은 복구 폴더에 사본으로 남겨요" + (closing ? "" : "\n          (그리고 바뀐 파일의 글을 불러와요)"),
+            AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (ans == DialogResult.Yes) return true;
+        string? copy = SafeFile.WriteRescueCopy($"{Path.GetFileNameWithoutExtension(path)}-{DateTime.Now:yyyyMMdd-HHmmss}.txt", EpisodeText.ToCrlf(content));
+        if (copy == null) { ShowToast("복구 사본을 만들지 못해서 파일을 그대로 두었어요", 4000); return false; }
+        if (!closing && path != null) { ShowToast("내가 쓴 글은 복구 폴더에 남겼어요", 4000); LoadEpisode(path); }
+        return false;
     }
 
     /// <summary>닫는 중에 저장하지 못했으면 글을 잃지 않게 복구 폴더에 사본을 남기고 알린다.</summary>

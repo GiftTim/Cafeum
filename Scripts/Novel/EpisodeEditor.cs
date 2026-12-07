@@ -36,6 +36,7 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     private string? savedSnapshot;  // 마지막으로 디스크와 맞춘 글
     private bool formatDirty;       // 글자는 그대로인데 서식(굵게 등)만 바뀌었다
     private bool? lastSavedState;
+    private (DateTime Time, long Length)? diskStamp; // 마지막으로 읽거나 쓴 때의 파일 수정 시각 · 크기(밖에서 바뀌었는지 알아보는 데 쓴다)
 
     private ClockWidgetController? clock;
     private SpecialWidgetController? special;
@@ -127,6 +128,7 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
             return;
         }
         path = Path.GetFullPath(p);
+        diskStamp = StampOf(path);
         lookRec = library.Touch(path);
         library.SaveIfDirty();
 
