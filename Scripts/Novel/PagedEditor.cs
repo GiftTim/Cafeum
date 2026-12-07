@@ -26,10 +26,13 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private int ViewH => Math.Max(10, Height - (hbar.Visible ? hbar.Height : 0));
     private readonly System.Windows.Forms.Timer retry = new() { Interval = 150 };
     // 전체 되돌리기: 쪽마다 따로 쌓이던 기록 대신 글 전체(글 + 커서)의 모습을 쌓는다. 잠깐 쉬지 않고 이어 친 글은 한 단계로 묶는다.
-    private sealed record Snap(string Text, int Caret, string? Rtf = null);
-    private string? committedRtf; // 마지막으로 확정한 글의 서식(합친 RTF). 서식이 없으면 null
+    // 글 전체 모습을 단계마다 들고 있으면 긴 글에서 메모리를 많이 쓴다 → 단계마다 "바뀐 부분만"(자리 · 지운 글 · 넣은 글) 들고, 서식은 쪽마다의 RTF를 서로 나눠 쓴다(FmtState).
+    private sealed class Edit { public int At; public string Old = "", New = ""; public int CaretBefore, CaretAfter; public FmtState? FmtBefore, FmtAfter; }
+    private FmtState? committedFmt; // 마지막으로 확정한 글의 서식(쪽마다의 RTF). 서식이 없으면 null
+    private string groupBase = "";   // 지금 묶음(단계)을 시작하기 직전의 글
+    private Edit? openEdit;          // 지금 묶음의 기록
     private readonly System.Windows.Forms.Timer rtfTimer = new() { Interval = 300 };
-    private readonly List<Snap> undo = new(), redo = new();
+    private readonly List<Edit> undo = new(), redo = new();
     private string committedText = "";
     private int committedCaret;
     private long lastEdit;
@@ -79,7 +82,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         Controls.Add(hbar);
         Controls.Add(vbar);
         retry.Tick += (_, _) => { retry.Stop(); Reflow(retryFrom); };
-        rtfTimer.Tick += (_, _) => { rtfTimer.Stop(); committedRtf = AnyFormat ? AssembleRtf() : null; }; // 글 치기를 잠깐 멈추면 되돌리기용 서식을 합쳐 둔다
+        rtfTimer.Tick += (_, _) => { rtfTimer.Stop(); committedFmt = CaptureFmt(); }; // 글 치기를 잠깐 멈추면 되돌리기용 서식을 합쳐 둔다
         contTimer.Tick += (_, _) =>
         {
             contTimer.Stop();
@@ -145,7 +148,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         b.GotFocus += (_, _) => active = b;
         b.SelectionChanged += (_, _) => { if (!reflowing && !applyingSel && !multi) { FixTrailingCaret(b); SelectionChanged?.Invoke(this, EventArgs.Empty); } };
         b.MouseWheel += (_, e) => MouseWheel?.Invoke(this, e);
-        b.KeyUp += (_, e) => { if (e.Control && e.KeyCode is Keys.B or Keys.I or Keys.U) { b.HasFormat = true; FormatChanged(); } if (typewriter) EnsureCaretVisible(true); KeyUp?.Invoke(this, e); }; // 글 상자가 직접 처리하는 Ctrl+B/I/U도 서식
+        b.KeyUp += (_, e) => { if (e.Control && e.KeyCode is Keys.B or Keys.I or Keys.U) { b.HasFormat = true; b.RtfCache = null; FormatChanged(); } if (typewriter) EnsureCaretVisible(true); KeyUp?.Invoke(this, e); }; // 글 상자가 직접 처리하는 Ctrl+B/I/U도 서식
         b.MouseUp += (_, _) => EnsureCaretVisible(false);
         b.ContextMenuStrip = SelMenu;
         b.KeyDown += OnPageKeyDown;
@@ -685,6 +688,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
 
     private void OnPageTextChanged(PageLockTextBox b)
     {
+        BumpFmt(); // 글이 바뀌었으니 합쳐 둔 서식 RTF는 낡았다
         if (reflowing) return;
         int i = pages.IndexOf(b);
         if (i >= 0) Reflow(i); 
@@ -961,6 +965,8 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         var b = (PageLockTextBox)sender!;
         int i = pages.IndexOf(b);
         if (i < 0) return;
+        // 쪽에 걸친 선택에서 한글을 치기 시작하면(조합 중에는 글 상자가 자기 쪽 선택만 지운다) 걸친 선택을 먼저 지워 커서 하나로 만든다
+        if (multi && !readOnly && e.KeyCode == Keys.ProcessKey) { DeleteMulti(record: false); return; }
         if (multi && HandleMultiKey(e)) return;
         bool plain = !e.Control && !e.Alt && !e.Shift;
         int ss = b.SelectionStart, sl = b.SelectionLength, n = b.TextLength;
@@ -1083,7 +1089,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             finally { reflowing = false; }
             pendingFull = true;
         }
-        if (!restoring) { undo.Clear(); redo.Clear(); lastEdit = 0; committedText = t; committedCaret = 0; committedRtf = null; }
+        if (!restoring) { undo.Clear(); redo.Clear(); lastEdit = 0; committedText = t; groupBase = t; openEdit = null; committedCaret = 0; committedFmt = null; BumpFmt(); }
     }
 
     private bool batch; // 쪽을 한꺼번에 만드는 동안은 쪽마다 자리를 다시 잡지 않는다
@@ -1160,51 +1166,145 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     public void Undo()
     {
         if (undo.Count == 0 || readOnly) return;
-        redo.Add(new Snap(Text, GlobalCaret(), AnyFormat ? AssembleRtf() : null));
-        var s = undo[^1]; undo.RemoveAt(undo.Count - 1);
-        Restore(s);
+        var e = undo[^1];
+        string cur = Text;
+        if (!EditMatches(cur, e.At, e.New)) { undo.Clear(); redo.Clear(); return; } // 기록이 지금 글과 안 맞으면(예상 밖) 되돌리기를 포기한다
+        undo.RemoveAt(undo.Count - 1);
+        e.FmtAfter = CaptureFmt(); // 되돌리기 전(다시 실행하면 돌아올) 서식
+        string t = string.Concat(cur.AsSpan(0, e.At), e.Old, cur.AsSpan(e.At + e.New.Length));
+        redo.Add(e);
+        RestoreState(t, e.CaretBefore, e.FmtBefore, (e.At, e.New.Length, e.Old));
     }
+
     public void Redo()
     {
         if (redo.Count == 0 || readOnly) return;
-        undo.Add(new Snap(Text, GlobalCaret(), AnyFormat ? AssembleRtf() : null));
-        var s = redo[^1]; redo.RemoveAt(redo.Count - 1);
-        Restore(s);
+        var e = redo[^1];
+        string cur = Text;
+        if (!EditMatches(cur, e.At, e.Old)) { undo.Clear(); redo.Clear(); return; }
+        redo.RemoveAt(redo.Count - 1);
+        e.FmtBefore = CaptureFmt();
+        string t = string.Concat(cur.AsSpan(0, e.At), e.New, cur.AsSpan(e.At + e.Old.Length));
+        undo.Add(e);
+        RestoreState(t, e.CaretAfter, e.FmtAfter, (e.At, e.Old.Length, e.New));
     }
 
-    /// <summary>되돌리기 · 다시 실행: 글 전체와 커서를 그 때의 모습으로 되돌린다.</summary>
-    private void Restore(Snap s)
+    private static bool EditMatches(string cur, int at, string part) =>
+        at >= 0 && at + part.Length <= cur.Length && string.CompareOrdinal(cur, at, part, 0, part.Length) == 0;
+
+    /// <summary>지금 쪽들 중 글 구간 [at, at+len]에 닿는 쪽에 서식이 하나도 없는가.</summary>
+    private bool CurrentRegionPlain(int at, int len)
+    {
+        int off = 0;
+        foreach (var p in pages)
+        {
+            int n = p.CachedLength;
+            if (off + n >= at && off <= at + len && p.HasFormat) return false;
+            off += n;
+        }
+        return true;
+    }
+
+    /// <summary>되돌려 갈 모습(fmt)에서 글 구간 [at, at+len]에 닿는 쪽에 서식이 하나도 없는가(서식이 없는 모습이면 true).</summary>
+    private static bool TargetRegionPlain(FmtState? fmt, int at, int len)
+    {
+        if (fmt == null) return true;
+        int off = 0;
+        for (int i = 0; i < fmt.Len.Length; i++)
+        {
+            if (off + fmt.Len[i] >= at && off <= at + len && fmt.Rtf[i] != null) return false;
+            off += fmt.Len[i];
+        }
+        return true;
+    }
+
+    /// <summary>바뀐 자리만 고친다: 글의 [at, at+removeLen)을 지우고 그 자리에 insert를 넣은 뒤 쪽 나눔을 맞춘다. 서식이 없을 때만 쓴다(글 전체를 다시 나눠 넣지 않아 빠르다).
+    /// 결과가 expect와 다르면 false(이때는 글 전체를 다시 넣는 길로 간다).</summary>
+    private bool TryApplyLocal(string expect, int at, int removeLen, string insert)
+    {
+        if (!IsHandleCreated || refBox == null || pages.Any(p => p.IsComposing)) return false;
+        if (AnyFormat && !CurrentRegionPlain(at, removeLen)) return false; // 서식이 있는 쪽을 건드리면 글 전체를 서식째 다시 넣는다
+        if (multi) ClearMulti();
+        int first = -1;
+        reflowing = true;
+        try
+        {
+            if (removeLen > 0)
+            {
+                var spans = new List<(int Page, int At, int Len)>();
+                int off = 0, lo = at, hi = at + removeLen;
+                for (int i = 0; i < pages.Count; i++)
+                {
+                    int len = pages[i].CachedLength, s = Math.Max(lo, off), e = Math.Min(hi, off + len);
+                    if (e > s) spans.Add((i, s - off, e - s));
+                    off += len;
+                }
+                if (spans.Count > 0) first = spans[0].Page;
+                for (int k = spans.Count - 1; k >= 0; k--) CutRange(pages[spans[k].Page], spans[k].At, spans[k].Len);
+            }
+            if (insert.Length > 0)
+            {
+                var (pi, loc) = Locate(Math.Clamp(at, 0, TextLength));
+                PasteAt(pages[pi], loc, insert, null);
+                first = first < 0 ? pi : Math.Min(first, pi);
+            }
+        }
+        catch (Exception ex) { AppLog.Write("되돌리기를 그 자리만 고치지 못했어요.", ex); return false; }
+        finally { reflowing = false; }
+        if (first >= 0) Reflow(first);
+        return Text == expect;
+    }
+
+    /// <summary>되돌리기 · 다시 실행: 글 전체와 커서, 서식을 그 때의 모습으로 되돌린다.</summary>
+    private void RestoreState(string text, int caret, FmtState? fmt, (int At, int RemoveLen, string Insert)? local = null)
     {
         restoring = true;
         try
         {
-            SetText(s.Text);
-            SetGlobalCaret(s.Caret, 0, true);
-            if (!string.IsNullOrEmpty(s.Rtf)) ApplyGlobalRtf(s.Rtf); // 그 때의 서식도 되돌린다
-            committedText = s.Text; committedCaret = s.Caret; committedRtf = s.Rtf;
+            // 바뀐 자리의 쪽들에 서식이 없으면 그 자리만 고치고, 아니면(또는 결과가 다르면) 글 전체를 서식째 다시 나눠 넣는다
+            bool localDone = local is { } lc && TargetRegionPlain(fmt, lc.At, lc.Insert.Length) && TryApplyLocal(text, lc.At, lc.RemoveLen, lc.Insert);
+            if (!localDone) SetText(text);
+            SetGlobalCaret(caret, 0, true);
+            if (!localDone && fmt != null && AssembleFrom(fmt, text) is { Length: > 0 } rtf) ApplyGlobalRtf(rtf); // 그 때의 서식도 되돌린다
+            committedText = text; groupBase = text; committedCaret = caret; committedFmt = fmt; openEdit = null;
             lastEdit = 0; // 되돌린 뒤에 치는 글은 새 단계로
+            BumpFmt();
             EnsureCaretVisible(false);
         }
         finally { restoring = false; }
         TextChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>두 글 사이에서 달라진 가운데 부분(앞 · 뒤의 같은 부분은 빼고)을 e에 적는다.</summary>
+    private static void Diff(string a, string b, Edit e)
+    {
+        int p = a.AsSpan().CommonPrefixLength(b.AsSpan());
+        int max = Math.Min(a.Length, b.Length) - p, s = 0;
+        while (s < max && a[a.Length - 1 - s] == b[b.Length - 1 - s]) s++;
+        e.At = p; e.Old = a.Substring(p, a.Length - p - s); e.New = b.Substring(p, b.Length - p - s);
+    }
+
     private void RecordEdit()
     {
         long now = Environment.TickCount64;
-        if (now - lastEdit > UndoGroupMs)
+        if (openEdit == null || now - lastEdit > UndoGroupMs)
         {
-            undo.Add(new Snap(committedText, committedCaret, committedRtf)); // 이 글을 치기 직전의 모습
+            groupBase = committedText; // 이 글을 치기 직전의 글
+            openEdit = new Edit { CaretBefore = committedCaret, FmtBefore = committedFmt };
+            undo.Add(openEdit);
             if (undo.Count > 100) undo.RemoveAt(0);
             redo.Clear();
         }
         lastEdit = now;
-        committedText = Text; committedCaret = GlobalCaret();
-        if (AnyFormat) { rtfTimer.Stop(); rtfTimer.Start(); } else committedRtf = null;
+        string text = Text;
+        Diff(groupBase, text, openEdit);
+        committedText = text; committedCaret = GlobalCaret(); openEdit.CaretAfter = committedCaret;
+        BumpFmt();
+        if (AnyFormat) { rtfTimer.Stop(); rtfTimer.Start(); } else committedFmt = null;
     }
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
-    public void ClearUndo() { undo.Clear(); redo.Clear(); lastEdit = 0; committedText = Text; committedCaret = 0; }
+    public void ClearUndo() { undo.Clear(); redo.Clear(); lastEdit = 0; committedText = Text; groupBase = committedText; openEdit = null; committedCaret = 0; }
 
     public void ApplyColor(Color c) { ApplyToSelection(p => p.ApplyColor(c)); FormatChanged(); }
     public void ToggleStyle(FontStyle style)

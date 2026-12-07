@@ -38,6 +38,7 @@ internal sealed partial class PagedEditor
     /// <summary>쪽의 서식을 정한다(글자는 이미 들어 있다). 서식이 없으면 서식 표시를 지운다.</summary>
     private void SetPageRtf(PageLockTextBox p, string? rtf)
     {
+        p.RtfCache = null; BumpFmt();
         string text = p.CachedText;
         if (rtf == null || !RtfHasFormat(rtf))
         {
@@ -115,6 +116,7 @@ internal sealed partial class PagedEditor
     /// <summary>서식 없이 글만 바꾼다(서식을 지키지 못했을 때의 마지막 수단).</summary>
     private void RemovePlain(PageLockTextBox p, string expect)
     {
+        p.RtfCache = null; BumpFmt();
         p.HasFormat = false; p.FormatRtf = null;
         bool was = reflowing; reflowing = true;
         try { p.Text = expect; } finally { reflowing = was; }
@@ -124,6 +126,7 @@ internal sealed partial class PagedEditor
     /// <summary>쪽의 글과 서식을 한꺼번에 바꾼다(글 expect, 서식 rtf).</summary>
     private void ReplacePageWith(PageLockTextBox p, string expect, string rtf)
     {
+        p.RtfCache = null; BumpFmt();
         bool fmt = RtfHasFormat(rtf);
         bool was = reflowing; reflowing = true;
         try
@@ -142,17 +145,62 @@ internal sealed partial class PagedEditor
         fmtDirtyPara = true;
     }
 
-    /// <summary>모든 쪽의 서식을 하나의 RTF로 합친다. 서식이 하나도 없으면 "", 합친 뒤 글이 달라지면 null(저장하지 않는다).</summary>
+    /// <summary>한 시점의 서식: 쪽마다의 글자 수와 그 쪽의 RTF(서식이 없는 쪽은 null). 바뀌지 않은 쪽의 RTF 문자열은 여러 기록이 같이 쓴다(복사하지 않는다).</summary>
+    private sealed record FmtState(int[] Len, string?[] Rtf);
+
+    private int fmtVer, assembledVer = -1;
+    private string? assembledRtf;
+    /// <summary>글이나 서식이 바뀌었다(합친 RTF를 다시 만들어야 한다).</summary>
+    private void BumpFmt() => fmtVer++;
+
+    /// <summary>쪽의 RTF. 글 · 서식이 바뀌지 않았으면 전에 읽은 것을 그대로 쓴다(쪽 하나를 RTF로 내보내는 데도 시간이 든다).</summary>
+    private string? PageRtfCached(PageLockTextBox p) => !p.HasFormat ? null : p.RtfCache ??= GetRtf(p);
+
+    /// <summary>지금 서식 상태를 가볍게 적어 둔다(바뀐 쪽만 RTF를 새로 읽는다). 서식이 없으면 null.</summary>
+    private FmtState? CaptureFmt()
+    {
+        if (!AnyFormat) return null;
+        var len = new int[pages.Count];
+        var rtf = new string?[pages.Count];
+        for (int i = 0; i < pages.Count; i++) { len[i] = pages[i].CachedLength; rtf[i] = PageRtfCached(pages[i]); }
+        return new FmtState(len, rtf);
+    }
+
+    /// <summary>모든 쪽의 서식을 하나의 RTF로 합친다. 서식이 하나도 없으면 "", 합친 뒤 글이 달라지면 null(저장하지 않는다). 글 · 서식이 그대로면 전에 합친 것을 돌려준다.</summary>
     internal string? AssembleRtf()
     {
         if (!AnyFormat) return "";
+        if (assembledRtf != null && assembledVer == fmtVer) return assembledRtf;
+        var parts = new List<(string Text, string? Rtf)>(pages.Count);
+        foreach (var p in pages) parts.Add((p.CachedText, PageRtfCached(p)));
+        var r = AssembleParts(parts);
+        if (r != null) { assembledRtf = r; assembledVer = fmtVer; }
+        return r;
+    }
+
+    /// <summary>적어 둔 서식 상태(fmt)를 글(text)에 맞춰 하나의 RTF로 합친다. 쪽 글자 수의 합이 글 길이와 다르면 null.</summary>
+    private string? AssembleFrom(FmtState fmt, string text)
+    {
+        var parts = new List<(string Text, string? Rtf)>(fmt.Len.Length);
+        int off = 0;
+        for (int i = 0; i < fmt.Len.Length; i++)
+        {
+            if (off + fmt.Len[i] > text.Length) return null;
+            parts.Add((text.Substring(off, fmt.Len[i]), fmt.Rtf[i]));
+            off += fmt.Len[i];
+        }
+        return off == text.Length ? AssembleParts(parts) : null;
+    }
+
+    private string? AssembleParts(List<(string Text, string? Rtf)> parts)
+    {
         var f = Fmt();
         f.Text = "";
-        foreach (var p in pages)
+        var sb = new System.Text.StringBuilder();
+        foreach (var (text, r) in parts)
         {
-            string text = p.CachedText;
+            sb.Append(text);
             if (text.Length == 0) continue;
-            string? r = GetRtf(p);
             int before = f.TextLength;
             f.Select(before, 0);
             if (r != null) f.SelectedRtf = r; else f.SelectedText = text;
@@ -161,7 +209,7 @@ internal sealed partial class PagedEditor
             if (extra == 1 && f.Text.EndsWith('\n')) { f.Select(f.TextLength - 1, 1); f.SelectedText = ""; }
             else if (extra == -1 && text.EndsWith('\n')) { f.Select(f.TextLength, 0); f.SelectedText = "\n"; } // 조각 RTF가 끝 줄바꿈을 잃었다
         }
-        if (f.Text != Text) { AppLog.Write("서식을 합친 뒤 글이 달라 서식 저장을 건너뛰어요."); return null; }
+        if (f.Text != sb.ToString()) { AppLog.Write("서식을 합친 뒤 글이 달라 서식 저장을 건너뛰어요."); return null; }
         return f.Rtf;
     }
 
@@ -171,7 +219,7 @@ internal sealed partial class PagedEditor
         if (string.IsNullOrEmpty(rtf) || !RtfHasFormat(rtf)) return;
         var f = Fmt();
         f.Rtf = rtf;
-        string all = Text;
+        string all = Text; BumpFmt();
         if (f.Text != all) { AppLog.Write("서식 파일의 글이 달라 서식은 입히지 않았어요."); return; }
         int off = 0;
         foreach (var p in pages)
@@ -203,14 +251,15 @@ internal sealed partial class PagedEditor
     }
 
     /// <summary>쪽에 새로 글자 서식을 줬다 → 서식 있는 쪽으로 표시한다.</summary>
-    private void MarkFormat(PageLockTextBox p) { p.HasFormat = true; }
+    private void MarkFormat(PageLockTextBox p) { p.HasFormat = true; p.RtfCache = null; BumpFmt(); }
 
     /// <summary>서식을 바꿨다: 되돌리기가 이 서식을 기억하도록 합친 서식을 바로 갱신한다(글 치기와 달리 드물게 일어나니 바로 해도 된다).</summary>
-    private void FormatChanged() { committedRtf = AnyFormat ? AssembleRtf() : null; }
+    private void FormatChanged() { BumpFmt(); committedFmt = CaptureFmt(); }
 
     /// <summary>쪽 상자 p에 서식 있는 글(rtf)을 입힌다. 조각 RTF는 끝에 문단 끝(\par)이 있어 줄바꿈이 하나 더 붙을 수 있으니 덜어내고, 그래도 글이 expect와 다르면 서식을 버리고 글만 둔다. 서식을 지켰으면 true.</summary>
     private bool ApplyPageRtf(PageLockTextBox p, string rtf, string expect)
     {
+        p.RtfCache = null;
         p.Rtf = rtf;
         string t = p.Text;
         // 조각 RTF의 끝 문단 끝(\par)은 글 끝의 암묵적인 문단 끝으로 읽혀서 글이 줄바꿈 하나 모자라거나(쪽 글이 줄바꿈으로 끝날 때) 하나 남을 수 있다

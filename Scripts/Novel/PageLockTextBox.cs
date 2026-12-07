@@ -206,11 +206,13 @@ internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 
     // 글 읽기는 상자에 메시지를 보내 통째로 복사해 오니 느리다(쪽이 많으면 키 하나마다 수십 번). 글이 바뀔 때만 다시 읽도록 한 번 읽은 글을 기억해 둔다.
     private string? textCache;
-    protected override void OnTextChanged(EventArgs e) { textCache = null; base.OnTextChanged(e); }
+    protected override void OnTextChanged(EventArgs e) { textCache = null; RtfCache = null; base.OnTextChanged(e); }
     /// <summary>창이 없는 상태에서 글을 바꾸면 "글이 바뀜" 신호가 안 오므로, 글을 넣을 때마다 기억해 둔 글도 비운다.</summary>
     [System.Diagnostics.CodeAnalysis.AllowNull]
-    public override string Text { get => base.Text; set { textCache = null; base.Text = value; textCache = null; } }
-    internal void InvalidateTextCache() => textCache = null;
+    public override string Text { get => base.Text; set { textCache = null; RtfCache = null; base.Text = value; textCache = null; RtfCache = null; } }
+    internal void InvalidateTextCache() { textCache = null; RtfCache = null; }
+    /// <summary>이 쪽의 RTF를 읽어 둔 것(글 · 서식이 바뀌면 지운다).</summary>
+    internal string? RtfCache;
     /// <summary>Text와 같은 값. 글이 바뀌지 않았으면 다시 읽지 않는다.</summary>
     public string CachedText => textCache ??= Text;
     public int CachedLength => CachedText.Length;
