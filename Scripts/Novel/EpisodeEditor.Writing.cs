@@ -114,7 +114,7 @@ internal sealed partial class EpisodeEditor
                 savedSnapshot = content;
                 diskStamp = StampOf(path);
             }
-            try { var rtf = editor.Rtf; if (rtf != null) EpisodeText.SaveFormatSidecar(path, PagedEditor.RtfHasFormat(rtf) ? rtf : ""); } // 서식(굵게 · 글자색 …)은 옆 .rtf에 보관한다. 합치지 못했으면(null) 있던 서식 파일을 그대로 둔다
+            try { var rtf = editor.Rtf; if (rtf != null) EpisodeText.SaveFormatSidecar(path, Cafeum.Engine.EngineRtf.HasFormat(rtf) ? rtf : ""); } // 서식(굵게 · 글자색 …)은 옆 .rtf에 보관한다. 합치지 못했으면(null) 있던 서식 파일을 그대로 둔다
             catch (Exception ex)
             {
                 AppLog.Write($"서식 파일을 저장하지 못했어요: {EpisodeText.FormatSidecarPath(path)}", ex);
@@ -372,9 +372,6 @@ internal sealed partial class EpisodeEditor
         m.Items.Add(new ToolStripMenuItem("문단 서식…", null, (_, _) => BeginInvoke(ShowParagraphDialog)));
         m.Items.Add(new ToolStripMenuItem("편집 용지…", null, (_, _) => BeginInvoke(OpenPaperSetup)));
         m.Items.Add(BuildPageMenu());
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(new ToolStripMenuItem("새 편집 엔진으로 쓰기 (시험)", null, (_, _) => ToggleNewEngine()) { Checked = settings.NewEditEngine, ToolTipText = "회차 글 쓰기를 개발 중인 새 편집 엔진으로 합니다. 회차를 다시 열면 바뀌어요." });
-        m.Items.Add(new ToolStripMenuItem("새 편집 엔진 시험 (저장 안 함)…", null, (_, _) => BeginInvoke(OpenEngineTest)) { ToolTipText = "개발 중인 새 편집 엔진으로 이 글의 복사본을 고쳐 봅니다. 원래 글은 바뀌지 않고 저장되지 않아요." });
         m.Items.Add(new ToolStripSeparator());
         var back = new ToolStripMenuItem("배경색");
         back.DropDownItems.Add(new ToolStripMenuItem("색 고르기…", null, (_, _) => BeginInvoke(PickPageBack)));

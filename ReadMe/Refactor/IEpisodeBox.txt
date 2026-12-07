@@ -1,7 +1,7 @@
 IEpisodeBox.cs (52줄)
 
-회차 글 상자의 "겉모습"(인터페이스)이에요. 글 상자 하나(PageLockTextBox)와 쪽마다 글 상자를 따로 둔 편집기(PagedEditor)가 같이 내놓아서, 회차 편집기(EpisodeEditor) · 위젯 · 자동 저장은 이 겉모습만 보고 일해요. 어느 쪽이든 똑같이 쓸 수 있어요.
-위치(SelectionStart · Select)는 PagedEditor에서는 "쪽 글을 이은 글에서의 번호"예요.
+회차 글 상자의 "겉모습"(인터페이스)이에요. 글 상자 하나(PageLockTextBox)와 새 편집 엔진(EngineView)이 같이 내놓아서, 회차 편집기(EpisodeEditor) · 위젯 · 자동 저장은 이 겉모습만 보고 일해요. 어느 쪽이든 똑같이 쓸 수 있어요.
+위치(SelectionStart · Select)는 EngineView에서는 "글 전체에서의 번호"예요.
 
 1	네임스페이스
 3~7	설명과 인터페이스 선언

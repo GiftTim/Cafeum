@@ -163,6 +163,11 @@ internal static class EngineRtf
 {
     static EngineRtf() { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
 
+    private static readonly System.Text.RegularExpressions.Regex fmtRx = new(@"\\(b|i|ul|strike)(?![a-z0-9\-])|\\cf([2-9]|[1-9]\d+)(?![0-9])", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>이 RTF에서 실제로 쓰인 글자 서식(굵게 · 기울임 · 밑줄 · 취소선, 기본이 아닌 글자색)이 있는가. 색 표에 색이 여럿 있어도 쓰이지 않았으면 서식이 아니다(서식 보관본을 저장할지 정할 때 쓴다).</summary>
+    public static bool HasFormat(string rtf) => fmtRx.IsMatch(rtf);
+
     /// <summary>RTF를 읽어 (글, 서식 구간)을 돌려준다. defaultColor와 같은 색은 "기본색"(0)으로 본다. 읽지 못하면 null.</summary>
     public static (string Text, FormatRuns Runs)? Read(string rtf, int defaultColorArgb)
     {

@@ -239,8 +239,6 @@ public sealed class AppSettings
     public string EpisodePageBack { get; set; } = "";
     /// <summary>조판 부호(쪽 모서리 ㄱ자 표시)를 보일지.</summary>
     public bool EpisodeShowMarks { get; set; } = true;
-    /// <summary>회차 글 쓰기에 새 편집 엔진(시험)을 쓸지. 회차를 다시 열어야 바뀐다.</summary>
-    public bool NewEditEngine { get; set; }
     /// <summary>서식줄 항목의 순서(키 목록, 구분선은 sep…). 비어 있으면 처음 순서.</summary>
     public List<string> EpisodeBarOrder { get; set; } = new();
     /// <summary>서식줄에서 뺀(체크를 푼) 항목의 키.</summary>

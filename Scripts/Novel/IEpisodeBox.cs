@@ -1,7 +1,7 @@
 namespace Cafeum;
 
 /// <summary>
-/// 회차 글 상자의 "겉모습": 글 상자 하나(PageLockTextBox)와 쪽마다 글 상자를 따로 둔 편집기(PagedEditor)가 같이 내놓는다.
+/// 회차 글 상자의 "겉모습": 글 상자 하나(PageLockTextBox)와 새 편집 엔진(EngineView)이 같이 내놓는다.
 /// 회차 편집기 · 위젯은 이 겉모습만 보고 일해서 어느 쪽이든 똑같이 쓸 수 있다.
 /// </summary>
 internal interface IEpisodeBox

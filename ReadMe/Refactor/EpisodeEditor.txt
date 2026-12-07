@@ -3,7 +3,7 @@ EpisodeEditor.cs · EpisodeEditor.Writing.cs · EpisodeEditor.Pages.cs · Episod
 회차(txt)를 쓰는 화면이에요. 작품 화면의 문서 칸(NovelWorkspace.cs의 DocPane)이 작품 폴더 안의 txt를 열면 늘 이 화면을 써요(NovelWorkspace.UseEpisodeEditor). 참고 자료(epub · PDF · 만화 · 참고 txt 등)와 PIP 창은 뷰어(MainForm)가 맡아서, 이 화면에는 읽기 코드가 하나도 들어 있지 않아요.
 칸에 끼워 넣는 모양(TopLevel 없음)으로 쓰려고 Form을 바탕으로 해요. 위젯이 기대하는 FormClosed · HostForm이 그대로 통하게 하려는 거예요.
 
-화면은 이렇게 쌓여요: 글 칸 자리(editorHost) 안에 쪽을 쌓은 글 칸(PagedEditor), 그 위의 회차 머리(WriterHeader: 번호 · 제목 · 유형 · 상태 · 상세 정보), 글자 수 위젯(CharGoalWidget), 알림(ToastLabel), 그리고 켜면 위에 붙는 서식줄(EpisodeFormatBar). 글 칸은 창 가운데 일정한 폭을 쓰고, 쪽(종이) 크기는 이 회차의 편집 용지(PaperSetup)를 따라가요.
+화면은 이렇게 쌓여요: 글 칸 자리(editorHost) 안에 새 편집 엔진의 글 칸(EngineView), 그 위의 회차 머리(WriterHeader: 번호 · 제목 · 유형 · 상태 · 상세 정보), 글자 수 위젯(CharGoalWidget), 알림(ToastLabel), 그리고 켜면 위에 붙는 서식줄(EpisodeFormatBar). 글 칸은 창 가운데 일정한 폭을 쓰고, 쪽(종이) 크기는 이 회차의 편집 용지(PaperSetup)를 따라가요.
 글꼴 · 크기 · 문단 서식 · 화면 배율은 파일별 서식 기록(LibraryStore의 BookRecord)에 두고, 뷰어와 같은 기록을 읽어요. 설정에서 바꾼 테마 · 글꼴 · 여백 · 글쓰기 도우미도 바로 반영해요.
 저장은 쉬면 저장 + 계속 쳐도 일정 간격마다 저장이에요(설정의 AutoSaveIdleSeconds · AutoSaveMaxSeconds). 원래 글자 형식(인코딩)을 지키고, 그 형식으로 못 쓰는 글자가 있으면 UTF-8로 바꿔 알려요. 굵게 · 글자색 같은 서식은 글과 따로 .rtf 보관 파일에 둬요. 집필 상태가 [집필 완료]인 회차는 원고 보호로 글 상자를 잠가요.
 떠 있는 위젯(시계 · 특수문자 · 맞춤법 · 이름)은 IWriterHost로 연결해요.

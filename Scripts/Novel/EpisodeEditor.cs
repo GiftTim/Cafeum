@@ -21,7 +21,7 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     private BookRecord? lookRec;
 
     private readonly Panel editorHost = new() { Dock = DockStyle.Fill };
-    private readonly IEpisodeSurface editor; // 글 화면: 쪽마다 글 상자를 따로 둔 편집기(PagedEditor)이거나 새 편집 엔진(EngineView). 설정(NewEditEngine)이 고른다
+    private readonly IEpisodeSurface editor; // 글 화면: 새 편집 엔진(EngineView) — 글 하나를 하나의 배치로 다루고 쪽 · 선택 · 되돌리기 · 한글 조합이 모두 여기서 한다
     private readonly WriterHeader header = new();
     private readonly CharGoalWidget goalWidget = new() { Visible = false };
     private readonly ToastLabel toast = new();
@@ -59,8 +59,8 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
         Text = Path.GetFileNameWithoutExtension(episodePath);
         KeyPreview = true;
 
-        if (settings.NewEditEngine) { Cafeum.Engine.EngineLog.Hook = (m, e) => { if (e == null) AppLog.Write(m); else AppLog.Write(m, e); }; editor = new Cafeum.Engine.EngineView { Dock = DockStyle.Fill }; }
-        else editor = new PagedEditor { Dock = DockStyle.Fill };
+        Cafeum.Engine.EngineLog.Hook = (m, e) => { if (e == null) AppLog.Write(m); else AppLog.Write(m, e); };
+        editor = new Cafeum.Engine.EngineView { Dock = DockStyle.Fill };
         editor.Attach(header);
         editorHost.Controls.Add(editor.AsControl);
         Controls.Add(editorHost);

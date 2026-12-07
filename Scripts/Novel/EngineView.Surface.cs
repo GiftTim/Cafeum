@@ -4,7 +4,7 @@ using System.Text;
 namespace Cafeum.Engine;
 
 /// <summary>
-/// 새 편집 엔진을 회차 편집기(EpisodeEditor)에 붙이는 층(5단계): 지금 편집기(PagedEditor)와 같은 겉모습(IEpisodeSurface)을 내놓는다.
+/// 새 편집 엔진을 회차 편집기(EpisodeEditor)에 붙이는 층: 회차 편집기가 쓰는 글 화면의 겉모습(IEpisodeSurface)을 내놓는다.
 /// 편집기는 쪽 크기 · 글꼴 · 문단 서식 · 여백을 px(배율 100%)와 ParaFormat으로 넘기고, 엔진은 이를 논리 크기(DIP)로 바꿔 받는다.
 /// 설정을 바꾸는 호출이 여러 번 이어져도 글 전체를 그때마다 다시 배치하지 않도록 "다시 배치할 일"만 표시해 두고 Relayout()에서 한 번에 한다.
 /// </summary>

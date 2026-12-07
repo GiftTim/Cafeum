@@ -1,7 +1,7 @@
 namespace Cafeum;
 
 /// <summary>
-/// 회차 편집기(EpisodeEditor)가 쓰는 "글 화면": 쪽마다 글 상자를 둔 지금 편집기(PagedEditor)와 새 편집 엔진(EngineView)이 같이 내놓는다.
+/// 회차 편집기(EpisodeEditor)가 쓰는 "글 화면": 새 편집 엔진(EngineView)이 내놓는다.
 /// IEpisodeBox(글 · 선택 · 서식 · 되돌리기)에 쪽 놓기(용지 · 나란히 보기 · 보이는 영역)와 이름 · 상세 정보 칸 붙이기, 서식 보관본 읽기를 더한 것이다.
 /// </summary>
 internal interface IEpisodeSurface : IEpisodeBox

@@ -42,12 +42,6 @@ static partial class Program
             ShotTest(shotDir);
             return;
         }
-        if (Environment.GetEnvironmentVariable("CAFEUM_BENCH") is { Length: > 0 } benchFile)
-        {
-            Environment.SetEnvironmentVariable("CAFEUM_DATA_DIR", Path.Combine(Path.GetTempPath(), "cafeum_bench_data_" + Guid.NewGuid().ToString("N")));
-            EditBench(benchFile);
-            return;
-        }
 #endif
 
         string? initialPath = args.Length > 0 ? args[0] : null;

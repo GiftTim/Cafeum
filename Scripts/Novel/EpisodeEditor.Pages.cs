@@ -1,7 +1,7 @@
 namespace Cafeum;
 
 /// <summary>
-/// 쪽 보기(칸 머리 [⋯] > 쪽 보기). 글은 늘 편집 용지 크기의 쪽(종이)마다 따로 놓인다(PagedEditor).
+/// 쪽 보기(칸 머리 [⋯] > 쪽 보기). 글은 늘 편집 용지 크기의 쪽(종이)마다 따로 놓인다.
 /// · 나란히 보기: 쪽을 1~4개씩 가로로 놓는다. 2개 이상이면 이름 · 상세 정보도 첫 칸의 쪽 하나가 된다.
 /// · 폭 맞춤 / 쪽 맞춤: 종이 폭(또는 한 줄의 쪽 전체)이 창에 딱 맞게 화면 배율을 바꾼다.
 /// </summary>
@@ -19,30 +19,6 @@ internal sealed partial class EpisodeEditor
     }
 
     private int? preColsZoom;
-
-    /// <summary>회차 글 쓰기에 새 편집 엔진(시험)을 쓸지 바꾼다. 켜면 이 회차를 다시 열 때부터 새 엔진으로 열린다(글과 서식 보관본 형식은 같아서 언제든 되돌릴 수 있다).</summary>
-    private void ToggleNewEngine()
-    {
-        settings.NewEditEngine = !settings.NewEditEngine;
-        settings.Save();
-        ShowToast(settings.NewEditEngine ? "새 편집 엔진을 켰어요. 회차를 다시 열면 적용돼요" : "기존 편집기로 돌려놨어요. 회차를 다시 열면 적용돼요", 3200);
-    }
-
-    /// <summary>개발 중인 새 편집 엔진으로 이 회차의 복사본을 여는 시험 창(고칠 수 있지만 원래 글은 바뀌지 않고 저장도 하지 않는다).</summary>
-    private void OpenEngineTest()
-    {
-        Cafeum.Engine.EngineLog.Hook = (m, e) => { if (e == null) AppLog.Write(m); else AppLog.Write(m, e); };
-        var p = EffPaper;
-        var pf = lookRec?.Para ?? settings.DefaultPara ?? new ParaFormat();
-        const float ptDip = 96f / 72f;
-        var fmt = new Cafeum.Engine.ParaFmt(
-            First: pf.FirstMode == 1 ? (float)(pf.FirstPt * ptDip) : 0f, Left: (float)(pf.Left * ptDip), Right: (float)(pf.Right * ptDip),
-            Before: (float)(pf.Before * ptDip), After: (float)(pf.After * ptDip),
-            Align: pf.Align switch { "center" => 1, "right" => 2, "justify" or "distribute" or "divide" => 3, _ => 0 });
-        float line = pf.LineMode == 1 ? (float)(pf.LinePt / Math.Max(1, EffSize) * 100) : EffLine;
-        var f = new Cafeum.Engine.EngineTestForm(editor.Text, EffFont, EffSize, line, (float)p.Width, (float)p.Height, (float)p.Top, (float)p.Bottom, (float)(p.Left + p.Gutter), (float)p.Right, fmt, editor.Rtf, settings.EpisodePageCols, path == null ? "" : Path.GetFileNameWithoutExtension(path), path == null ? "" : $"{NovelStore.GetEpisodeType(path)} · {NovelStore.GetWriteStatus(path)}");
-        f.Show(HostForm);
-    }
 
     private void SetPageCols(int cols)
     {

@@ -22,15 +22,15 @@
 3. 에피소드 창 — 소설 메인 창에서 에피소드 → 회차를 눌러 나오는 창
 ─────────────────────────────────────────────
 · 화면: EpisodeEditor  (Scripts/Novel/EpisodeEditor*.cs, 클래스 선언 EpisodeEditor.cs:15)  — 회차 하나 = EpisodeEditor 하나(TopLevel=false로 칸 안에 박혀요). 작품 폴더 안의 txt를 열면 늘 이 화면이에요(NovelWorkspace.UseEpisodeEditor :1494, 만들기 CreateEpisodeEditor :1498).
-  안에 들어 있는 것: 회차 머리(WriterHeader: 번호 · 제목 · 유형 · 상태 · 상세 정보), 글 칸(PagedEditor — 쪽마다 글 상자), 켜면 붙는 서식줄(EpisodeFormatBar), 글자 수 위젯(CharGoalWidget), 떠 있는 위젯(시계 · 특수문자 · 맞춤법 · 이름), 쪽 보기(한 쪽 · 2~4쪽 나란히).
+  안에 들어 있는 것: 회차 머리(WriterHeader: 번호 · 제목 · 유형 · 상태 · 상세 정보), 글 칸(EngineView — 글 하나를 쪽으로 나눠 보여 주는 새 편집 엔진), 켜면 붙는 서식줄(EpisodeFormatBar), 글자 수 위젯(CharGoalWidget), 떠 있는 위젯(시계 · 특수문자 · 맞춤법 · 이름), 쪽 보기(한 쪽 · 2~4쪽 나란히).
 · 담는 칸: DocPane  (Scripts/Novel/NovelWorkspace.cs:1223)의 episode 필드.
 · 참고 자료(epub · PDF · 만화 · 참고 txt 등)와 PIP 창은 이 창이 아니라 뷰어 MainForm(Scripts/Reader/MainForm*.cs, 클래스 선언 MainForm.cs:15)이 맡아요. 뷰어는 DocPane의 doc 필드(만들기 CreateDoc :1475)에 담겨요.
 
 ─────────────────────────────────────────────
 4. 문서영역 — 에피소드 창에서 글을 쓰는 곳(글 상자만 뜻함)
 ─────────────────────────────────────────────
-· 글 칸: EpisodeEditor 안의 editor  (Scripts/Novel/EpisodeEditor.cs:24, 종류 PagedEditor  Scripts/Novel/PagedEditor.cs:16) — 쪽 종이들이 틈을 두고 쌓인 글 칸 전체. 글을 쓰는 곳 전체를 뜻해요.
-· 쪽 하나의 글 상자: PageLockTextBox  (Scripts/Novel/PageLockTextBox.cs:10, RichTextBox) — 쪽마다 하나씩이에요. 쪽을 이은 글이 곧 글 전체이고 쪽 경계는 글자로 남지 않아요(자세한 구조는 ReadMe/Refactor/PagedEditor.txt).
+· 글 칸: EpisodeEditor 안의 editor  (Scripts/Novel/EpisodeEditor.cs:24, 종류 EngineView  Scripts/Engine/EngineView.cs) — 쪽 종이들이 틈을 두고 쌓인 글 칸 전체. 글을 쓰는 곳 전체를 뜻해요.
+· 메모 · 뷰어 쓰기 화면의 글 상자: PageLockTextBox  (Scripts/Novel/PageLockTextBox.cs, RichTextBox) — 회차 글 쓰기는 이제 이 상자를 쓰지 않고 새 편집 엔진(EngineView)이 글 전체를 한꺼번에 다뤄서 쪽 경계가 따로 없어요(자세한 구조는 ReadMe/새 편집 엔진 설계.txt).
 · 문서영역이 아닌 것: 회차 머리(이름 · 상세 정보 — 맨 위 종이에 있지만 글 상자가 아니에요), 글 상자 위의 서식줄(EpisodeFormatBar), 상태 줄, 글 위에 떠 있는 위젯(글자 수, 시계, 특수문자, 맞춤법, 이름), 문서 칸 머리.
 · 뷰어(MainForm)에서 참고 자료를 볼 때 쓰는 본문 상자는 그 안의 mainEditor (Scripts/Reader/MainForm.cs:17)이고 같은 PageLockTextBox예요.
 · 위키 창의 본문 칸은 위키 창 안의 글 칸이라서(WikiPage), 문서영역이라 부르지 않아요. 에피소드 창에서만 써요.

@@ -70,7 +70,7 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
 [에피소드 창] 회차 하나를 쓰는 화면 (EpisodeEditor — 작품 폴더 안의 txt를 열면 늘 이 화면)
   - 맨 위에 회차 머리(번호 · 제목 · 유형 · 상태 · 상세 정보)가 종이 한 장으로 있고, 그 아래로
     쪽(종이)들이 틈을 두고 쌓여요. 쪽을 1~4개 가로로 나란히 놓고 그 위에서 바로 쓸 수도 있어요
-    (쪽 보기: 폭 맞춤 · 쪽 맞춤). 쪽마다 글 상자가 따로 있고, 쪽을 이은 글이 곧 파일이에요(PagedEditor)
+    (쪽 보기: 폭 맞춤 · 쪽 맞춤). 글은 하나로 다루고 쪽은 화면에서 나눠 보여요. 글 전체가 곧 파일이에요(새 편집 엔진 EngineView)
   - txt는 메모장처럼 바로 쓰고, 잠깐 쉬면 알아서 저장(원래 인코딩 유지)
   - 글자 서식(진하게 · 기울임 · 밑줄 · 취소선 · 글자색), 문단 서식, 용지 설정, 켜면 위에 붙는 서식줄
   - 빠른 따옴표, 타입라이터. (빠른 교정 · 입력 중 자동 교정 · 찾기 · 바꾸기 · 낭독은 뷰어에만 있고
@@ -175,7 +175,7 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
 [Scripts\Novel]  작품 · 회차
   NovelHome(메인 창), NovelWorkspace(작업 화면), EpisodePanel(파일 트리 + 소설 메인 창, 가장 큰 파일),
   NovelStore(작품 · 회차 저장 규칙), NovelFiles(작품 폴더 숨김 파일 이름),
-  EpisodeEditor(에피소드 창: 회차를 쓰는 화면), PagedEditor(쪽을 쌓은 글 칸), PageLockTextBox(쪽 하나의 글 상자),
+  EpisodeEditor(에피소드 창: 회차를 쓰는 화면), EngineView(새 편집 엔진의 글 칸: Scriptsngine), PageLockTextBox(메모 · 뷰어 쓰기 화면의 글 상자),
   WriterHeader(회차 머리), EpisodeFormatBar(서식줄), CharGoalWidget(글자 수), HeadingEditor(위키 본문 편집기), PlotCanvas,
   GoalSettings, QuickFix, QuickCorrect, PaperSetup, ParagraphDialog, EpisodeProps,
   NovelInfoDialog, NovelDeleteDialog, 그 밖의 작은 부품
@@ -195,7 +195,7 @@ Cafeum은 윈도우용 "소설 집필 작업실"입니다.
 [Scripts\Widget] 위젯 · 메모 · 사전 · 도서관 · 이름 생성기
 [Scripts\Schedule] 스케줄러: ScheduleView
 [Scripts\UI]     공용 아이콘 · 도형 그리기
-[Scripts\Test]   개발용 점검(ShotTest, MenuGuard.Test, EditBench=쪽 나눔 점검). Debug 빌드에만 들어감
+[Scripts\Test]   개발용 점검(ShotTest, MenuGuard.Test). Debug 빌드에만 들어감
 
 [자동 생성 폴더 - 건드릴 필요 없음]
   bin\  obj\   빌드 산출물
