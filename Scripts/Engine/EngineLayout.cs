@@ -94,7 +94,7 @@ internal static class EngineLayout
 internal static class EngineLog
 {
     public static Action<string, Exception?> Hook = (m, e) => Console.WriteLine(m + (e == null ? "" : " " + e.Message));
-    public static void Write(string msg, Exception? ex = null) => Hook(msg, ex);
+    public static void Write(string msg, Exception? ex = null) { try { Hook(msg, ex); } catch { /* 기록 때문에 입력이 막히면 안 된다 */ } }
 }
 
 /// <summary>DirectWrite 호출을 쓰기 쉽게 감싼 것(글 번호는 int로).</summary>

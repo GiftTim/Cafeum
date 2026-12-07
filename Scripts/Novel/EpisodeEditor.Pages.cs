@@ -23,7 +23,7 @@ internal sealed partial class EpisodeEditor
     /// <summary>개발 중인 새 편집 엔진으로 이 회차의 복사본을 여는 시험 창(고칠 수 있지만 원래 글은 바뀌지 않고 저장도 하지 않는다).</summary>
     private void OpenEngineTest()
     {
-        Cafeum.Engine.EngineLog.Hook = (m, e) => AppLog.Write(m, e);
+        Cafeum.Engine.EngineLog.Hook = (m, e) => { if (e == null) AppLog.Write(m); else AppLog.Write(m, e); };
         var p = EffPaper;
         var pf = lookRec?.Para ?? settings.DefaultPara ?? new ParaFormat();
         const float ptDip = 96f / 72f;
