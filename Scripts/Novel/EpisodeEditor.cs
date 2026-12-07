@@ -184,6 +184,8 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     private int EffSize => Math.Clamp(lookRec?.LookSize ?? settings.FontSize, 8, 48);
     private int EffLine => Math.Clamp(lookRec?.LookLine ?? settings.LineHeight, 100, 300);
     private string EffAlign => lookRec?.LookAlign ?? settings.DefaultPara?.Align ?? "left";
+    /// <summary>파일 트리가 닫혀 있을 때 펼치면 줄어들 폭(px). 2쪽 이상 나란히 볼 때 배율은 파일 트리를 펼친 폭을 기준으로 맞춰서, 트리를 열고 닫아도 가로 스크롤이 생기지 않고 배율도 그대로다. 트리가 열려 있으면 0.</summary>
+    internal static int TreeReserve;
     private int autoZoom = 100; // 저장된 배율이 없는 회차: 창 폭에 맞춰 자동으로 줄인 배율(저장하지 않는다)
     private int Zoom => Math.Clamp(lookRec?.LookZoom ?? autoZoom, 50, 300);
 

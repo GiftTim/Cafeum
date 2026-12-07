@@ -228,6 +228,7 @@ internal sealed class NovelWorkspace : Panel
         // 핸들이 생길 때는 아직 폭이 작아서 SplitterDistance가 반토막으로 눌린다 — 폭이 잡힌 뒤 한 번만 정한다.
         HandleCreated += (_, _) => outer.SplitterWidth = inner.SplitterWidth = Math.Max(3, LogicalToDeviceUnits(4));
         outer.SizeChanged += (_, _) => ApplyTreeWidth();
+        outer.SplitterMoved += (_, _) => { SyncTreeReserve(); LayoutWidgetFrame(); };
         SyncRail();
     }
 
@@ -657,10 +658,19 @@ internal sealed class NovelWorkspace : Panel
         outer.SplitterDistance = LogicalToDeviceUnits(340);
     }
 
-    private void SetTreeVisible(bool v) { outer.Panel1Collapsed = !v; ApplyTreeWidth(); SyncRail(); }
+    private int treeW; // 파일 트리를 펼쳤을 때의 폭(px). 0이면 아직 정해지지 않은 처음 폭(340)
+
+    /// <summary>파일 트리의 폭: 열려 있으면 지금 폭을 기억하고, 닫혀 있으면 마지막으로 열었던 폭(처음엔 340).</summary>
+    private int TreePx() { if (!outer.Panel1Collapsed && outer.SplitterDistance > 0) treeW = outer.SplitterDistance; return treeW > 0 ? treeW : LogicalToDeviceUnits(340); }
+
+    /// <summary>나란히 보기 배율의 기준: 트리가 닫혀 있으면 펼쳤을 때 줄어들 폭을 EpisodeEditor에 알린다.</summary>
+    private void SyncTreeReserve() => EpisodeEditor.TreeReserve = outer.Panel1Collapsed ? TreePx() + outer.SplitterWidth : 0;
+
+    private void SetTreeVisible(bool v) { if (v == outer.Panel1Collapsed) TreePx(); outer.Panel1Collapsed = !v; ApplyTreeWidth(); SyncTreeReserve(); SyncRail(); }
 
     private void SyncRail()
     {
+        SyncTreeReserve();
         rail.Selected = outer.Panel1Collapsed ? null : memoShown ? "memo" : Tree.ShowingFiles ? "files" : "tree";
         rail.SetActive("widget", widgetShown); // 위젯 모음이 떠 있으면 눌린 모양
         SyncWidgetMarks();
@@ -706,11 +716,11 @@ internal sealed class NovelWorkspace : Panel
         LayoutWidgetFrame();
     }
 
-    /// <summary>덮개의 자리: 왼쪽 아이콘 막대 바로 옆에서 위 · 아래 끝까지, 폭은 파일 트리 정도(창이 좁으면 창의 반).</summary>
+    /// <summary>덮개의 자리: 왼쪽 아이콘 막대 바로 옆에서 위 · 아래 끝까지, 폭은 파일 트리와 같게(창이 좁으면 창의 반).</summary>
     private void LayoutWidgetFrame()
     {
         if (!widgetShown) return;
-        int w = Math.Min(LogicalToDeviceUnits(360), Math.Max(LogicalToDeviceUnits(240), outer.Width / 2));
+        int w = Math.Min(Math.Max(LogicalToDeviceUnits(240), TreePx()), Math.Max(LogicalToDeviceUnits(240), outer.Width / 2)); // 폭은 파일 트리와 같게
         widgetFrame.Bounds = new Rectangle(PointToScreen(new Point(outer.Left, outer.Top)), new Size(w, outer.Height));
     }
 

@@ -24,7 +24,14 @@ internal sealed partial class EpisodeEditor
         settings.EpisodePageCols = Math.Clamp(cols, 1, 4);
         settings.Save();
         ApplyLook();
-        if (lookRec?.LookZoom != null && editor.GridWidth > editor.ViewportClient.Width) FitPage(false); // 직접 정한 배율이 있는데 창보다 넓으면 폭 맞춤으로 줄인다(없으면 자동 맞춤이 줄인다)
+        if (lookRec?.LookZoom != null && cols > 1)
+        {
+            // 직접 정한 배율이 있어도 나란히 볼 때는 쪽 수가 바뀔 때마다 파일 트리를 펼친 폭에 가로 스크롤이 안 생기는 가장 큰 배율(100% 이하)로 맞춘다(없으면 자동 맞춤이 한다)
+            int gaps = (cols - 1) * LogicalToDeviceUnits(14), pad = LogicalToDeviceUnits(48);
+            int z = Math.Clamp((editor.ViewportClient.Width - TreeReserve - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols), 50, 100);
+            if (z != Zoom) SetZoom(z);
+        }
+        else if (lookRec?.LookZoom != null && editor.GridWidth > editor.ViewportClient.Width) FitPage(false);
         editor.EnsureCaretVisible(false);
     }
 
@@ -33,8 +40,9 @@ internal sealed partial class EpisodeEditor
     {
         if (lookRec == null || lookRec.LookZoom != null || IsDisposed) return;
         var p = EffPaper;
-        int vw = editor.ViewportClient.Width, pad = LogicalToDeviceUnits(48);
-        int cols = editor.Columns, gaps = (cols - 1) * LogicalToDeviceUnits(14);
+        int cols = editor.Columns;
+        int vw = editor.ViewportClient.Width - (cols > 1 ? TreeReserve : 0), pad = LogicalToDeviceUnits(48); // 2쪽 이상은 파일 트리를 펼친 폭 기준
+        int gaps = (cols - 1) * LogicalToDeviceUnits(14);
         if (vw <= pad + gaps + 50) return; // 아직 크기가 잡히지 않았다
         int z = Math.Clamp((vw - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols), 50, 100);
         if (z == autoZoom) return;
