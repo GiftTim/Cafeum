@@ -28,6 +28,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Tools\**" /> <!-- 새 편집 엔진 시험 도구는 앱에 넣지 않는다 -->
     <EmbeddedResource Include="Data/한글이름DB.xlsx" LogicalName="NameDb.xlsx" />
     <EmbeddedResource Include="Img/Used/Cafeum.ico" LogicalName="Cafeum.ico" />
     <EmbeddedResource Include="Img/Used/CafeumTaskbar.ico" LogicalName="CafeumTaskbar.ico" />
@@ -45,6 +46,7 @@
     <!-- GDI+(System.Drawing)는 webp를 못 읽어서, webp 디코딩만 SkiaSharp에 맡긴다. -->
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="System.Speech" Version="9.0.20" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
   </ItemGroup>
 
 
