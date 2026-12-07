@@ -936,7 +936,7 @@ internal sealed class NovelTreeView : Control
     }
 
     private int RowTop(int index) { int top = S(4) - Offset; for (int i = 0; i < index; i++) top += RowH(rows[i]); return top; }
-    private int Width0 => ClientSize.Width - (scroll.Visible ? scroll.Width : 0);
+    private int Width0 => ClientSize.Width - scroll.Width; // 스크롤바 자리는 늘 비워 둔다(스크롤이 생겨도 글 폭이 변하지 않게)
     private Rectangle PlusRect(int i) { int top = RowTop(i), h = RowH(rows[i]); return new Rectangle(Width0 - S(36), top + (h - S(24)) / 2 + S(3), S(24), S(24)); }
     /// <summary>에피소드 그룹 줄 오른쪽 끝의 [캔버스] 버튼.</summary>
     /// <summary>분류 줄 오른쪽 끝의 [분류 문서 열기] 버튼(마우스를 올렸을 때만 보인다).</summary>
@@ -1612,7 +1612,7 @@ internal sealed class EpisodeList : Control
     private int ColEdited(int w) => w - S(10) - S(8) - S(112);
     private int ColCreated(int w) => ColEdited(w) - S(112);
     private int ColSize(int w) => ColCreated(w) - S(130);
-    private int ListWidth => ClientSize.Width - (scroll.Visible ? scroll.Width : 0);
+    private int ListWidth => ClientSize.Width - scroll.Width; // 스크롤바 자리는 늘 비워 둔다
 
     private Rectangle HeaderCell(int col)
     {

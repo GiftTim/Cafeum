@@ -125,7 +125,7 @@ internal sealed partial class EngineView : Control
     /// <summary>이름 · 상세 정보 쪽의 왼쪽 위.</summary>
     private Vector2 HeaderOrigin() => HeaderInGrid ? CellOrigin(0) : new Vector2(GridX0 + (GridW - Doc.PageW) / 2f, Pad);
 
-    private void AfterGeometry() { UpdateScroll(); Invalidate(); }
+    private void AfterGeometry() { UpdateScroll(); PlaceHeader(); Invalidate(); }
 
     // ───────── 쪽 맞춤 · 폭 맞춤 ─────────
 
