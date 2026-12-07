@@ -33,6 +33,8 @@ internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 #pragma warning disable WFO1000
     internal Action<int>? WheelHook { get; set; }
     internal Action? CaretHook { get; set; }
+    /// <summary>쪽에 걸친 선택이 있는 동안 true: 빠른 따옴표가 이 쪽 몫만 감싸지 않고 편집기가 선택 전체를 바꾸게 한다.</summary>
+    internal Func<bool>? MultiSelecting { get; set; }
 #pragma warning restore WFO1000
     /// <summary>쪽 글 상자면 true: 글 칸의 위 · 아래 모서리를 이 상자 안에 그리고, 아래 여백만큼 글 칸을 줄인다.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -475,7 +477,7 @@ internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 
     protected override void OnKeyPress(KeyPressEventArgs e)
     {
-        if (QuickQuotes && !ReadOnly && (CloseOf(e.KeyChar) != '\0' || IsCloseQuote(e.KeyChar)) && HandleQuote(e)) return;
+        if (QuickQuotes && !ReadOnly && MultiSelecting?.Invoke() != true && (CloseOf(e.KeyChar) != '\0' || IsCloseQuote(e.KeyChar)) && HandleQuote(e)) return;
         base.OnKeyPress(e);
     }
 
@@ -516,7 +518,7 @@ internal sealed class PageLockTextBox : RichTextBox, Cafeum.IEpisodeBox
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (QuickQuotes && !ReadOnly && e.KeyCode == Keys.Enter && !e.Control && !e.Alt && SelectionLength == 0)
+        if (QuickQuotes && !ReadOnly && MultiSelecting?.Invoke() != true && e.KeyCode == Keys.Enter && !e.Control && !e.Alt && SelectionLength == 0)
         {
             // 닫는 따옴표 바로 앞에서 Enter: 따옴표를 넘어서 다음 줄로(따옴표가 줄 끝일 때)
             string t = Text;

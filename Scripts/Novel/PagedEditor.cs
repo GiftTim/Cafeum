@@ -137,7 +137,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     private PageLockTextBox AddPage(int at = -1)
     {
         // 쪽은 숨겨서(창을 만들지 않고) 글만 들고 있는다. 화면 근처에 오면 UpdateLive가 설정을 주고 보인다.
-        var b = new PageLockTextBox { BorderStyle = BorderStyle.None, PageMarks = true, WheelHook = WheelScroll, CaretHook = () => EnsureCaretVisible(false), Visible = false };
+        var b = new PageLockTextBox { BorderStyle = BorderStyle.None, PageMarks = true, WheelHook = WheelScroll, CaretHook = () => EnsureCaretVisible(false), MultiSelecting = () => multi, Visible = false };
         b.ScrollBars = ScrollBars.None;
         Controls.Add(b);
         if (at < 0 || at >= pages.Count) pages.Add(b); else pages.Insert(at, b);
@@ -968,9 +968,22 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
         switch (e.KeyCode)
         {
             case Keys.Back when plain && sl == 0 && ss == 0 && i > 0 && !b.ReadOnly:
-                { var pv = pages[i - 1]; if (pv.CachedLength > 0) CutRange(pv, pv.CachedLength - 1, 1); Done(); return; }
+                { var pv = pages[i - 1]; if (pv.CachedLength > 0) CutRange(pv, pv.CachedLength - TailCharLen(pv.CachedText), TailCharLen(pv.CachedText)); Done(); return; }
             case Keys.Delete when plain && sl == 0 && ss == n && i < pages.Count - 1 && !b.ReadOnly:
-                { var nx = pages[i + 1]; if (nx.CachedLength > 0) CutRange(nx, 0, 1); Done(); return; }
+                { var nx = pages[i + 1]; if (nx.CachedLength > 0) CutRange(nx, 0, HeadCharLen(nx.CachedText)); Done(); return; }
+            // Ctrl+낱말 이동 · 지우기도 쪽 경계를 넘는다(글 상자는 자기 쪽 안에서만 움직인다)
+            case Keys.Back when e.Control && !e.Alt && !e.Shift && sl == 0 && ss == 0 && i > 0 && !b.ReadOnly:
+                { var pv = pages[i - 1]; string pt = pv.CachedText; int w = WordLeft(pt, pt.Length); if (pt.Length > w) CutRange(pv, w, pt.Length - w); Done(); return; }
+            case Keys.Delete when e.Control && !e.Alt && !e.Shift && sl == 0 && ss == n && i < pages.Count - 1 && !b.ReadOnly:
+                { var nx = pages[i + 1]; int w = WordRight(nx.CachedText, 0); if (w > 0) CutRange(nx, 0, w); Done(); return; }
+            case Keys.Left when e.Control && !e.Alt && !e.Shift && sl == 0 && ss == 0 && i > 0:
+                { string pt = pages[i - 1].CachedText; GoTo(i - 1, WordLeft(pt, pt.Length)); Done(); return; }
+            case Keys.Right when e.Control && !e.Alt && !e.Shift && sl == 0 && ss == n && i < pages.Count - 1:
+                GoTo(i + 1, WordRight(pages[i + 1].CachedText, 0)); Done(); return;
+            case Keys.Left when e.Control && e.Shift && !e.Alt && sl == 0 && ss == 0 && i > 0:
+                { string pt = pages[i - 1].CachedText; SetMulti(PageStart(i), PageStart(i - 1) + WordLeft(pt, pt.Length)); Done(); return; }
+            case Keys.Right when e.Control && e.Shift && !e.Alt && sl == 0 && ss == n && i < pages.Count - 1:
+                { int g = PageStart(i) + n; SetMulti(g, g + WordRight(pages[i + 1].CachedText, 0)); Done(); return; }
             case Keys.A when e.Control && !e.Alt && !e.Shift: SetMulti(0, TextLength); Done(); return;
             case Keys.Z when e.Control && !e.Alt && !e.Shift: Undo(); Done(); return;
             case Keys.Y when e.Control && !e.Alt && !e.Shift: Redo(); Done(); return;
@@ -984,9 +997,9 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             case Keys.Down when e.Shift && !e.Control && !e.Alt && sl == 0 && i < pages.Count - 1 && IsLastVisibleLine(b, b.GetLineFromCharIndex(ss)):
                 { int g = PageStart(i) + ss; SetMulti(g, LineStep(g, +1)); Done(); return; }
             case Keys.Left when plain && sl == 0 && ss == 0 && i > 0:
-                GoTo(i - 1, Math.Max(0, pages[i - 1].TextLength - 1)); Done(); return;
+                GoTo(i - 1, Math.Max(0, pages[i - 1].TextLength - TailCharLen(pages[i - 1].CachedText))); Done(); return;
             case Keys.Right when plain && sl == 0 && ss == n && i < pages.Count - 1:
-                GoTo(i + 1, Math.Min(1, pages[i + 1].TextLength)); Done(); return;
+                GoTo(i + 1, Math.Min(HeadCharLen(pages[i + 1].CachedText), pages[i + 1].TextLength)); Done(); return;
             case Keys.Up when plain && i > 0 && b.GetLineFromCharIndex(ss) == 0:
                 { int x = b.GetPositionFromCharIndex(ss).X; var pv = pages[i - 1]; EnsureLive(pv); int c = LineCount(pv); int line = Math.Max(0, (EndsWithNewline(pv) && TrailingUnfit(pv) ? c - 2 : c - 1)); GoTo(i - 1, pv.GetCharIndexFromPosition(new Point(x, LineTop(pv, line) + 1))); Done(); return; }
             case Keys.Down when plain && i < pages.Count - 1 && IsLastVisibleLine(b, b.GetLineFromCharIndex(ss)):
@@ -1000,6 +1013,28 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
             case Keys.End when e.Control && !e.Shift && !e.Alt && i < pages.Count - 1:
                 GoTo(pages.Count - 1, pages[^1].TextLength); Done(); return;
         }
+    }
+
+    /// <summary>글 끝 · 글 머리의 글자 한 개가 UTF-16으로 몇 칸인가(이모지처럼 두 칸짜리를 반으로 자르지 않게).</summary>
+    private static int TailCharLen(string t) => t.Length >= 2 && char.IsLowSurrogate(t[^1]) && char.IsHighSurrogate(t[^2]) ? 2 : 1;
+    private static int HeadCharLen(string t) => t.Length >= 2 && char.IsHighSurrogate(t[0]) && char.IsLowSurrogate(t[1]) ? 2 : 1;
+
+    /// <summary>Ctrl+←: pos 앞쪽의 낱말 시작(공백을 건너뛰고, 글자·숫자 덩어리 또는 기호 덩어리 하나).</summary>
+    private static int WordLeft(string t, int pos)
+    {
+        int i = Math.Min(pos, t.Length);
+        while (i > 0 && char.IsWhiteSpace(t[i - 1])) i--;
+        if (i > 0) { bool w = char.IsLetterOrDigit(t[i - 1]); while (i > 0 && !char.IsWhiteSpace(t[i - 1]) && char.IsLetterOrDigit(t[i - 1]) == w) i--; }
+        return i;
+    }
+
+    /// <summary>Ctrl+→: pos 뒤쪽의 다음 낱말 시작(지금 덩어리를 건너뛰고 뒤따르는 공백도 건너뛴다).</summary>
+    private static int WordRight(string t, int pos)
+    {
+        int i = Math.Max(0, pos), n = t.Length;
+        if (i < n) { bool w = char.IsLetterOrDigit(t[i]); while (i < n && !char.IsWhiteSpace(t[i]) && char.IsLetterOrDigit(t[i]) == w) i++; }
+        while (i < n && char.IsWhiteSpace(t[i])) i++;
+        return i;
     }
 
     private bool IsLastVisibleLine(PageLockTextBox p, int line)

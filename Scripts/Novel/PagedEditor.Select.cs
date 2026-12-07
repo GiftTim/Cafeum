@@ -171,11 +171,24 @@ internal sealed partial class PagedEditor
     private void OnPageKeyPress(object? s, KeyPressEventArgs e)
     {
         if (!multi || readOnly) return;
-        if (char.IsControl(e.KeyChar) && e.KeyChar != '\r') return;
+        if (char.IsControl(e.KeyChar) && e.KeyChar != '\r' && e.KeyChar != '\t') return;
         e.Handled = true;
         string ins = e.KeyChar == '\r' ? "\n" : e.KeyChar.ToString();
         DeleteMulti(record: false); // 글자를 넣는 쪽에서 한 번에 기록한다
         Cur.SelectedText = ins;
+    }
+
+    /// <summary>선택한 글을 클립보드에 넣는다. 다른 프로그램이 클립보드를 잡고 있어 못 넣으면 false.</summary>
+    private bool TryCopyMulti()
+    {
+        try { Clipboard.SetText(MultiText().Replace("\n", "\r\n")); return true; }
+        catch (Exception ex) { AppLog.Write("클립보드에 복사하지 못했어요", ex); return false; }
+    }
+
+    private static string? TryPasteText()
+    {
+        try { return Clipboard.ContainsText() ? Clipboard.GetText().Replace("\r\n", "\n") : null; }
+        catch { return null; }
     }
 
     /// <summary>쪽에 걸친 선택이 있을 때의 키. 처리했으면 true.</summary>
@@ -185,12 +198,13 @@ internal sealed partial class PagedEditor
         bool ctrl = e.Control && !e.Alt, shift = e.Shift;
         switch (e.KeyCode)
         {
-            case Keys.C when ctrl && !shift: Clipboard.SetText(MultiText().Replace("\n", "\r\n")); Done(); return true;
+            case Keys.C when ctrl && !shift: TryCopyMulti(); Done(); return true;
             case Keys.X when ctrl && !shift:
                 if (readOnly) { Done(); return true; }
-                Clipboard.SetText(MultiText().Replace("\n", "\r\n")); DeleteMulti(); Done(); return true;
+                if (TryCopyMulti()) DeleteMulti(); // 복사하지 못했으면 지우지 않는다(글을 잃지 않게)
+                Done(); return true;
             case Keys.V when ctrl && !shift:
-                if (!readOnly && Clipboard.ContainsText()) { string t = Clipboard.GetText().Replace("\r\n", "\n"); DeleteMulti(record: t.Length == 0); Cur.SelectedText = t; }
+                if (!readOnly && TryPasteText() is { } t) { DeleteMulti(record: t.Length == 0); Cur.SelectedText = t; }
                 Done(); return true;
             case Keys.Back or Keys.Delete when !e.Control && !e.Alt && !e.Shift: DeleteMulti(); Done(); return true;
             case Keys.Escape: CollapseTo(selB); Done(); return true;
