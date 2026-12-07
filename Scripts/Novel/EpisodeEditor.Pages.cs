@@ -32,7 +32,7 @@ internal sealed partial class EpisodeEditor
             Before: (float)(pf.Before * ptDip), After: (float)(pf.After * ptDip),
             Align: pf.Align switch { "center" => 1, "right" => 2, "justify" or "distribute" or "divide" => 3, _ => 0 });
         float line = pf.LineMode == 1 ? (float)(pf.LinePt / Math.Max(1, EffSize) * 100) : EffLine;
-        var f = new Cafeum.Engine.EngineTestForm(editor.Text, EffFont, EffSize, line, (float)p.Width, (float)p.Height, (float)p.Top, (float)p.Bottom, (float)(p.Left + p.Gutter), (float)p.Right, fmt, editor.Rtf);
+        var f = new Cafeum.Engine.EngineTestForm(editor.Text, EffFont, EffSize, line, (float)p.Width, (float)p.Height, (float)p.Top, (float)p.Bottom, (float)(p.Left + p.Gutter), (float)p.Right, fmt, editor.Rtf, settings.EpisodePageCols, path == null ? "" : Path.GetFileNameWithoutExtension(path), path == null ? "" : $"{NovelStore.GetEpisodeType(path)} · {NovelStore.GetWriteStatus(path)}");
         f.Show(HostForm);
     }
 

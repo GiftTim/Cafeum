@@ -101,6 +101,7 @@ static class Entry
         else if (mode == "stage1") Stage1.Run();
         else if (mode == "stage2") Stage2.Run();
         else if (mode == "stage3") Stage3.Run();
+        else if (mode == "stage4") Stage4.Run();
         else if (mode == "resize") ResizeTest.Run();
         else if (mode == "smoke") Smoke.Run();
         else if (mode == "view") { var t = args.Length > 1 ? File.ReadAllText(args[1]) : string.Join("\n", Enumerable.Range(1, 400).Select(i => i + "번째 문단입니다. 새 편집 엔진 시험용 글입니다.")); Application.Run(new Cafeum.Engine.EngineTestForm(t, "함초롬바탕", 11f, 160f, 210, 297, 15, 10, 15, 10)); }

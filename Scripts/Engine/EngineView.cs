@@ -58,7 +58,7 @@ internal sealed partial class EngineView : Control
     // ───────── 글 · 선택 ─────────
 
     public string DocText { get => Doc.Text; set { Doc.SetText(value); caret = anchor = 0; preferPrev = false; preferredX = -1; sx = sy = 0; ResetUndo(); UpdateScroll(); Invalidate(); } }
-    public float Zoom { get => zoom; set { zoom = Math.Clamp(value, 0.1f, 5f); UpdateScroll(); Invalidate(); } }
+    public float Zoom { get => zoom; set { if (!settingZoom) autoFit = false; zoom = Math.Clamp(value, 0.1f, 5f); UpdateScroll(); Invalidate(); } }
     public int Caret => caret;
     public int SelStart => Math.Min(anchor, caret);
     public int SelLength => Math.Abs(caret - anchor);
@@ -78,16 +78,72 @@ internal sealed partial class EngineView : Control
     public void SelectAll() => Select(0, Doc.Length);
 
     private new float Scale => zoom * DeviceDpi / 96f;
-    private float WorldW => Doc.PageW + 2 * Pad;
-    private float WorldH => Pad * 2 + Doc.PageCount * Doc.PageH + (Doc.PageCount - 1) * Gap;
+
+    // ───────── 쪽 놓기 (나란히 보기 · 이름 · 상세 정보 쪽) ─────────
+    // 쪽은 격자(1~4칸)에 놓는다. 나란히 볼 때(2칸 이상)는 이름 · 상세 정보 쪽이 격자의 첫 칸이고, 1칸이면 본문 쪽들 맨 위에 따로 놓는다.
+    // 이름 · 상세 정보 쪽은 본문 쪽과 같은 크기의 한 쪽이다.
+
+    private int cols = 1;
+    /// <summary>쪽을 가로로 나란히 놓는 수(1~4).</summary>
+    public int Columns { get => cols; set { value = Math.Clamp(value, 1, 4); if (cols == value) return; cols = value; AfterGeometry(); } }
+    /// <summary>이름 · 상세 정보 쪽에 보일 글(읽기 전용 그림).</summary>
+    public string HeaderTitle { get; set; } = "";
+    public string HeaderInfo { get; set; } = "";
+    public bool ShowHeader { get; set; } = true;
+    private const float ColGap = 14f;
+
+    private bool HeaderInGrid => cols > 1 && ShowHeader;
+    private int Cells => Doc.PageCount + (HeaderInGrid ? 1 : 0);
+    private int Rows => (Cells + cols - 1) / cols;
+    private float HeaderBlockH => ShowHeader && cols == 1 ? Doc.PageH + Gap : 0f;      // 1칸일 때 맨 위에 따로 놓는 이름 · 상세 정보 쪽
+    private float GridW => cols * Doc.PageW + (cols - 1) * ColGap;
+    private float WorldW => GridW + 2 * Pad;
+    private float WorldH => Pad * 2 + HeaderBlockH + Rows * Doc.PageH + Math.Max(0, Rows - 1) * Gap;
     private int ViewW => Math.Max(10, Width - (vbar.Visible ? vbar.Width : 0));
     private int ViewH => Math.Max(10, Height - (hbar.Visible ? hbar.Height : 0));
 
-    /// <summary>쪽 page의 왼쪽 위(논리 크기, 세계 좌표).</summary>
-    private Vector2 PageOrigin(int page)
+    private float GridX0 => ViewW / Scale > WorldW ? (ViewW / Scale - GridW) / 2f : Pad;
+
+    /// <summary>격자 칸 cell(왼쪽 위부터 가로로)의 왼쪽 위(논리 크기, 세계 좌표).</summary>
+    private Vector2 CellOrigin(int cell)
     {
-        float x = ViewW / Scale > WorldW ? (ViewW / Scale - Doc.PageW) / 2f : Pad;
-        return new Vector2(x, Pad + page * (Doc.PageH + Gap));
+        int row = cell / cols, col = cell % cols;
+        return new Vector2(GridX0 + col * (Doc.PageW + ColGap), Pad + HeaderBlockH + row * (Doc.PageH + Gap));
+    }
+
+    /// <summary>쪽 page의 왼쪽 위(논리 크기, 세계 좌표).</summary>
+    private Vector2 PageOrigin(int page) => CellOrigin(page + (HeaderInGrid ? 1 : 0));
+
+    /// <summary>이름 · 상세 정보 쪽의 왼쪽 위.</summary>
+    private Vector2 HeaderOrigin() => HeaderInGrid ? CellOrigin(0) : new Vector2(GridX0 + (GridW - Doc.PageW) / 2f, Pad);
+
+    private void AfterGeometry() { UpdateScroll(); Invalidate(); }
+
+    // ───────── 쪽 맞춤 · 폭 맞춤 ─────────
+
+    /// <summary>창에 맞춰 배율을 자동으로 정한다(창 크기가 바뀌면 다시). 직접 배율을 바꾸면 풀린다.</summary>
+    public bool AutoFit { get => autoFit; set { autoFit = value; if (value) ApplyAutoFit(); } }
+    private bool autoFit;
+    private bool settingZoom;
+
+
+    /// <summary>쪽 격자 전체의 폭이 창에 딱 맞는 배율(스크롤 막대가 생기는 폭은 미리 뺀다).</summary>
+    public float FitWidthValue() => (Math.Max(50, Width - vbar.Width) - 1f) / Math.Max(1f, WorldW * DeviceDpi / 96f);
+
+    /// <summary>한 줄(쪽 격자의 한 행) 전체가 창 안에 들어가는 배율.</summary>
+    public float FitPageValue() => Math.Min(FitWidthValue(), (Math.Max(50, Height) - 1f) / Math.Max(1f, (Doc.PageH + 2 * Pad) * DeviceDpi / 96f));
+
+    private void SetZoomInternal(float z) { settingZoom = true; try { zoom = Math.Clamp(z, 0.1f, 5f); UpdateScroll(); Invalidate(); } finally { settingZoom = false; } }
+
+    public void FitWidth() { autoFit = false; SetZoomInternal(FitWidthValue()); }
+    public void FitPage() { autoFit = false; SetZoomInternal(FitPageValue()); }
+
+    /// <summary>자동 맞춤: 격자 폭이 창에 들어가게 25~100%로 맞춘다(100%보다 키우지는 않는다).</summary>
+    public void ApplyAutoFit()
+    {
+        if (!autoFit || Width < 60) return;
+        float z = Math.Clamp(FitWidthValue(), 0.25f, 1f);
+        if (Math.Abs(z - zoom) > 0.002f) SetZoomInternal(z);
     }
 
     private void UpdateScroll()
@@ -181,6 +237,7 @@ internal sealed partial class EngineView : Control
     {
         base.OnResize(e);
         try { rt?.Resize(new SizeI(Math.Max(1, Width), Math.Max(1, Height))); } catch { rt?.Dispose(); rt = null; }
+        ApplyAutoFit();
         UpdateScroll();
         Invalidate();
     }
@@ -203,6 +260,7 @@ internal sealed partial class EngineView : Control
         var colorBrushes = new Dictionary<int, ID2D1SolidColorBrush>();
         int lo = SelStart, hi = SelStart + SelLength;
         var selRects = hi > lo ? Doc.SelectionRects(lo, hi) : null;
+        if (ShowHeader) DrawHeader(target, scale, scrollY, viewH, paper, edge, ink, mark);
         for (int pg = 0; pg < Doc.PageCount; pg++)
         {
             var o = PageOrigin(pg);
@@ -254,6 +312,34 @@ internal sealed partial class EngineView : Control
         foreach (var cb in colorBrushes.Values) cb.Dispose();
     }
 
+    /// <summary>이름 · 상세 정보 쪽(본문 쪽과 같은 크기의 한 쪽): 제목과 한 줄 정보를 그린다(시험 창에서는 읽기 전용 그림).</summary>
+    private void DrawHeader(ID2D1RenderTarget t, float scale, float scrollY, int viewH, ID2D1SolidColorBrush paper, ID2D1SolidColorBrush edge, ID2D1SolidColorBrush ink, ID2D1SolidColorBrush mark)
+    {
+        var o = HeaderOrigin();
+        float top = o.Y * scale - scrollY, bottom = (o.Y + Doc.PageH) * scale - scrollY;
+        if (bottom < 0 || top > viewH) return;
+        var pr = new RawRectF(o.X, o.Y, o.X + Doc.PageW, o.Y + Doc.PageH);
+        t.FillRectangle(pr, paper);
+        t.DrawRectangle(pr, edge, 1f / scale);
+        if (ShowMarks) DrawMarks(t, mark, o, scale);
+        if (HeaderTitle.Length == 0 && HeaderInfo.Length == 0) return;
+        var f = EngineLayout.DWriteFactory;
+        float w = Doc.BodyW, y = o.Y + Doc.MTop + 8f;
+        using (var tf = f.CreateTextFormat(Doc.Font, null!, Vortice.DirectWrite.FontWeight.Bold, Vortice.DirectWrite.FontStyle.Normal, Vortice.DirectWrite.FontStretch.Normal, 22f * 96f / 72f, "ko-KR"))
+        {
+            tf.WordWrapping = Vortice.DirectWrite.WordWrapping.Wrap;
+            using var tl = f.CreateTextLayout(HeaderTitle, tf, w, 400f);
+            t.DrawTextLayout(new Vector2(o.X + Doc.MLeft, y), tl, ink, DrawTextOptions.None);
+            y += tl.Metrics.Height + 8f;
+        }
+        if (HeaderInfo.Length > 0)
+        {
+            using var inf = f.CreateTextFormat(Doc.Font, null!, Vortice.DirectWrite.FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, Vortice.DirectWrite.FontStretch.Normal, 10f * 96f / 72f, "ko-KR");
+            using var il = f.CreateTextLayout(HeaderInfo, inf, w, 200f);
+            t.DrawTextLayout(new Vector2(o.X + Doc.MLeft, y), il, mark, DrawTextOptions.None);
+        }
+    }
+
     private void DrawMarks(ID2D1RenderTarget t, ID2D1SolidColorBrush b, Vector2 o, float scale)
     {
         float xl = Doc.MLeft - 2f, xr = Doc.PageW - Doc.MRight + 2f, top = Doc.MTop, bot = Doc.PageH - Doc.MBottom, arm = 14f, tall = 9f, w = 1f / Math.Max(1f, scale) * 1.2f;
@@ -273,8 +359,12 @@ internal sealed partial class EngineView : Control
     {
         float scale = Scale;
         float wx = (p.X + sx) / scale, wy = (p.Y + sy) / scale;
-        int pg = (int)Math.Floor((wy - Pad + Gap / 2f) / (Doc.PageH + Gap));
-        pg = Math.Clamp(pg, 0, Doc.PageCount - 1);
+        // 점이 놓인 격자 칸(행 · 열)을 구하고, 칸 밖(쪽 사이 틈 · 바깥)이면 가장 가까운 칸으로 본다
+        int row = (int)Math.Floor((wy - Pad - HeaderBlockH + Gap / 2f) / (Doc.PageH + Gap));
+        int col = (int)Math.Floor((wx - GridX0 + ColGap / 2f) / (Doc.PageW + ColGap));
+        row = Math.Clamp(row, 0, Rows - 1); col = Math.Clamp(col, 0, cols - 1);
+        int cell = Math.Min(row * cols + col, Cells - 1);
+        int pg = Math.Clamp(cell - (HeaderInGrid ? 1 : 0), 0, Doc.PageCount - 1);
         var o = PageOrigin(pg);
         return (pg, wx - o.X, wy - o.Y);
     }
@@ -376,6 +466,18 @@ internal sealed partial class EngineView : Control
     }
 
     // ───────── 시험용: 선택 · 위치를 바로 읽고 정한다 ─────────
+
+    /// <summary>글 번호 index의 커서가 있는 창 안 점(화면 픽셀). 시험용.</summary>
+    internal Point CaretClientPoint(int index)
+    {
+        var c = Doc.CaretPos(index); var o = PageOrigin(c.Page);
+        return new Point((int)Math.Round((o.X + c.X + 0.4f) * Scale - sx), (int)Math.Round((o.Y + c.Y + c.H / 2) * Scale - sy));
+    }
+    internal int IndexAtPoint(Point p) => IndexAt(p);
+    internal void SetScrollForTest(float x, float y) { sx = x; sy = y; }
+    internal Vector2 PageOriginForTest(int page) => PageOrigin(page);
+    internal Vector2 HeaderOriginForTest() => HeaderOrigin();
+    internal (float W, float H) WorldSizeForTest() => (WorldW * Scale, WorldH * Scale);
 
     public (int Page, float X, float Y, float H) CaretRect() => Doc.CaretPos(caret, preferPrev);
 }
