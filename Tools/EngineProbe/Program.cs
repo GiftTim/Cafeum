@@ -102,6 +102,7 @@ static class Entry
         else if (mode == "stage2") Stage2.Run();
         else if (mode == "stage3") Stage3.Run();
         else if (mode == "stage4") Stage4.Run();
+        else if (mode == "stage6") Stage6.Run();
         else if (mode == "rtfdump") RtfDump.Run();
         else if (mode == "resize") ResizeTest.Run();
         else if (mode == "smoke") Smoke.Run();

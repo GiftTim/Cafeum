@@ -12,6 +12,11 @@ internal sealed partial class EngineView
     public Color PlaceholderColor { get; set; } = Color.Gray;
     public Point PlaceholderAt { get; set; }
     public Func<ToolStripItem[]>? SelectionMenu { get; set; }
+    /// <summary>빠른 따옴표(따옴표를 치면 한 쌍을 만든다) · 타입라이터에서 쓰는 문단 밖 흐리게.</summary>
+    public bool QuickQuotes { get; set; }
+    public bool TypewriterDim { get; set; }
+    /// <summary>타입라이터: 커서 줄이 늘 화면 가운데에 오게 스크롤하고 그 줄을 옅은 띠로 보인다.</summary>
+    public bool TypewriterMode { get => typewriterOn; set { if (typewriterOn == value) return; typewriterOn = value; if (value) EnsureCaretVisible(true); Invalidate(); } }
 
     /// <summary>미뤄 둔 다시 배치를 지금 한다(그리기 · 입력 · 위치 계산 전에 부른다).</summary>
     internal void FlushLayout()

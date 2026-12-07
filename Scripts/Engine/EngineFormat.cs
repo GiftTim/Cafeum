@@ -337,7 +337,17 @@ internal static class EngineRtf
         return sb.ToString();
     }
 
-    private static string EscapeAscii(string s) => new string(s.Where(ch => ch < 128 && ch != '\\' && ch != '{' && ch != '}' && ch != ';').ToArray());
+    private static string EscapeAscii(string s)
+    {
+        // 글꼴 이름: 영문은 그대로, 한글 등은 RTF가 쓰는 ANSI(949) 글자 코드(\'xx)로 쓴다
+        var sb = new StringBuilder();
+        foreach (byte b in Encoding.GetEncoding(949).GetBytes(s))
+        {
+            if (b < 128 && b != '\\' && b != '{' && b != '}' && b != ';') sb.Append((char)b);
+            else if (b >= 128) sb.Append("\\'").Append(b.ToString("x2"));
+        }
+        return sb.ToString();
+    }
 
     private static void AppendText(StringBuilder sb, string text, int at, int len)
     {

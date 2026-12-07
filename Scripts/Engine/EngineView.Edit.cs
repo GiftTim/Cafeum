@@ -286,9 +286,10 @@ internal sealed partial class EngineView
         base.OnKeyPress(e);
         if (ReadOnly || e.Handled) return;
         char c = e.KeyChar;
-        if (c == '\r') { InsertText("\n"); e.Handled = true; return; }
+        if (c == '\r') { if (!QuickEnter()) InsertText("\n"); e.Handled = true; return; } // 빠른 따옴표: 닫는 따옴표 앞의 Enter는 따옴표를 넘는다
         if (c == '\t') { InsertText("\t"); e.Handled = true; return; }
         if (char.IsControl(c)) return;
+        if (QuickQuote(c)) { e.Handled = true; return; } // 빠른 따옴표
         InsertText(c.ToString());
         e.Handled = true;
     }
@@ -304,6 +305,9 @@ internal sealed partial class EngineView
             case Keys.X when ctrl: Cut(); return true;
             case Keys.V when ctrl: Paste(); return true;
             case Keys.Insert when shift: Paste(); return true;
+            case Keys.F when ctrl: ShowFind(false); return true;
+            case Keys.H when ctrl: ShowFind(true); return true;
+            case Keys.F3: if (LastFind.Length > 0) FindNext(LastFind, LastCase, !shift); return true;
             case Keys.B when ctrl: ToggleBold(); return true;
             case Keys.I when ctrl: ToggleItalic(); return true;
             case Keys.U when ctrl: ToggleUnderline(); return true;

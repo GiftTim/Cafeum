@@ -272,6 +272,7 @@ internal sealed partial class EngineView : Control
         using var sel = target.CreateSolidColorBrush(new Color4(0.30f, 0.52f, 0.90f, 0.35f));
         using var cur = target.CreateSolidColorBrush(ToC4(Color.Black));
         using var bandBrush = target.CreateSolidColorBrush(new Color4(InkColor.R / 255f, InkColor.G / 255f, InkColor.B / 255f, 0.07f));
+        using var dimBrush = target.CreateSolidColorBrush(new Color4(PaperColor.R / 255f, PaperColor.G / 255f, PaperColor.B / 255f, 0.62f));
         var colorBrushes = new Dictionary<int, ID2D1SolidColorBrush>();
         int lo = SelStart, hi = SelStart + SelLength;
         var selRects = hi > lo ? Doc.SelectionRects(lo, hi) : null;
@@ -314,6 +315,17 @@ internal sealed partial class EngineView : Control
                 target.DrawTextLayout(new Vector2(o.X + Doc.MLeft + Doc.Fmt.Left, originY), lay.Layout, ink, DrawTextOptions.None);
                 target.PopAxisAlignedClip();
                 i = j + 1;
+            }
+            // 타입라이터 "쓰는 문단 밖 흐리게": 커서가 있는 문단이 아닌 줄은 종이색을 옅게 덮는다
+            if (typewriterOn && TypewriterDim && Doc.Lines.Count > 0)
+            {
+                int cpara = Doc.ParaOf(caret);
+                var (df, dl) = Doc.PageLines(pg);
+                for (int li = df; li >= 0 && li <= dl; li++)
+                {
+                    var gl = Doc.Lines[li];
+                    if (gl.Para != cpara) target.FillRectangle(new RawRectF(o.X, o.Y + gl.Y, o.X + Doc.PageW, o.Y + gl.Y + gl.Height), dimBrush);
+                }
             }
             // 빈 글 안내(첫 쪽)
             if (pg == 0 && Doc.Length == 0 && !string.IsNullOrEmpty(Placeholder))

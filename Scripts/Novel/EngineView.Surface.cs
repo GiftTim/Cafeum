@@ -100,9 +100,6 @@ internal sealed partial class EngineView : IEpisodeSurface
 
     // ───────── 겉모습 설정 ─────────
 
-    public bool QuickQuotes { get; set; }
-    public bool TypewriterMode { get => typewriterOn; set { if (typewriterOn == value) return; typewriterOn = value; if (value) EnsureCaretVisible(true); Invalidate(); } }
-    public bool TypewriterDim { get; set; }
 
     public void SetSideMargins(int m, int right = -1)
     {

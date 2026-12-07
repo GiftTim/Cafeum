@@ -88,6 +88,24 @@ internal sealed class EngineText : IDisposable
         RebuildParas(p0, p1, regionStart, newEnd);
     }
 
+    /// <summary>starts에 있는 여러 곳(각각 remLen자)을 모두 ins로 바꾼다. 곳마다 쪽을 다시 나누지 않고 끝에서 한 번만 다시 배치한다(모두 바꾸기용). 바뀐 글은 바뀌기 전 첫 글자의 서식을 가진다.</summary>
+    public void ReplaceMany(List<int> starts, int remLen, string ins)
+    {
+        if (starts.Count == 0) return;
+        for (int k = starts.Count - 1; k >= 0; k--)
+        {
+            var a = Runs.AttrAt(starts[k]);
+            Runs.Delete(starts[k], remLen);
+            Runs.Insert(starts[k], ins.Length, a);
+        }
+        var sb = new System.Text.StringBuilder(Text.Length + starts.Count * Math.Max(0, ins.Length - remLen));
+        int pos = 0;
+        foreach (int s in starts) { sb.Append(Text, pos, s - pos).Append(ins); pos = s + remLen; }
+        sb.Append(Text, pos, Text.Length - pos);
+        Text = sb.ToString();
+        Relayout();
+    }
+
     /// <summary>문단 p0~p1(이전 번호)을 [regionStart, newEnd) 구간의 글로 다시 만들어 끼워 넣고 쪽을 다시 나눈다.</summary>
     private void RebuildParas(int p0, int p1, int regionStart, int newEnd)
     {
