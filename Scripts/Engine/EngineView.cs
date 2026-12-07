@@ -98,7 +98,8 @@ internal sealed partial class EngineView : Control
     private int Rows => (Cells + cols - 1) / cols;
     // 이름 · 상세 정보 쪽의 높이: 한 쪽 높이, 붙여 둔 칸(WriterHeader)이 그보다 길면(상세 정보를 펼침) 그만큼
     private Control? headCtl;
-    private float HeaderH => Math.Max(Doc.PageH, headCtl != null ? headCtl.Height / Math.Max(0.1f, Scale) : 0f);
+    private float HeaderH => Math.Max(Doc.PageH, headCtl != null ? (headCtl.Height + 2 * HeadInset) / Math.Max(0.1f, Scale) : 0f);
+    private int HeadInset => Math.Max(2, (int)Math.Round(2 * DeviceDpi / 96f)); // 이름 · 상세 정보 칸을 쪽 테두리 안쪽으로 들이는 폭(px): 칸이 테두리를 덮지 않게
     private float HeaderBlockH => ShowHeader && cols == 1 ? HeaderH + Gap : 0f;      // 1칸일 때 맨 위에 따로 놓는 이름 · 상세 정보 쪽
     private float Row0H => HeaderInGrid ? HeaderH : Doc.PageH;                       // 격자 첫 줄의 높이(이름 쪽이 첫 칸이면 이름 쪽이 더 높을 수 있다)
     /// <summary>격자 row번째 줄의 위쪽(세계 좌표).</summary>

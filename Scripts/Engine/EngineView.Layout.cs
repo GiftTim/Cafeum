@@ -37,7 +37,8 @@ internal sealed partial class EngineView
         if (headCtl == null) return;
         var o = HeaderOrigin();
         float scale = Scale;
-        int x = (int)Math.Round(o.X * scale - sx), y = (int)Math.Round(o.Y * scale - sy), w = Math.Max(10, (int)Math.Round(Doc.PageW * scale));
+        int ins = HeadInset;
+        int x = (int)Math.Round(o.X * scale - sx) + ins, y = (int)Math.Round(o.Y * scale - sy) + ins, w = Math.Max(10, (int)Math.Round(Doc.PageW * scale) - 2 * ins);
         if (headCtl.Left != x || headCtl.Top != y || headCtl.Width != w) headCtl.SetBounds(x, y, w, headCtl.Height);
         headCtl.Visible = ShowHeader;
     }
