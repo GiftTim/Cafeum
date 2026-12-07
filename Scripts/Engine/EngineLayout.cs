@@ -50,3 +50,28 @@ internal static class EngineLayout
         return new ParaLayout(text, format, layout, lines, top);
     }
 }
+
+/// <summary>엔진의 오류 기록 연결(앱에서는 AppLog로 이어 준다. 시험 도구에서는 콘솔).</summary>
+internal static class EngineLog
+{
+    public static Action<string, Exception?> Hook = (m, e) => Console.WriteLine(m + (e == null ? "" : " " + e.Message));
+    public static void Write(string msg, Exception? ex = null) => Hook(msg, ex);
+}
+
+/// <summary>DirectWrite 호출을 쓰기 쉽게 감싼 것(글 번호는 int로).</summary>
+internal static class DwExt
+{
+    /// <summary>글 번호 pos의 (x, y) 자리(문단 배치 안 좌표). trailing이면 그 글자의 오른쪽 끝.</summary>
+    public static (float X, float Y, HitTestMetrics M) PosXY(this IDWriteTextLayout l, int pos, bool trailing)
+    {
+        l.HitTestTextPosition((uint)Math.Max(0, pos), trailing, out float x, out float y, out HitTestMetrics m);
+        return (x, y, m);
+    }
+
+    /// <summary>점 (x, y)에 가장 가까운 글 번호(오른쪽 반이면 그 글자 뒤).</summary>
+    public static int PointToPos(this IDWriteTextLayout l, float x, float y)
+    {
+        l.HitTestPoint(x, y, out SharpGen.Runtime.RawBool trailing, out SharpGen.Runtime.RawBool inside, out HitTestMetrics m);
+        return (int)m.TextPosition + (trailing ? 1 : 0);
+    }
+}

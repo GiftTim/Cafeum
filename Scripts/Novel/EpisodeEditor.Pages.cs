@@ -20,6 +20,15 @@ internal sealed partial class EpisodeEditor
 
     private int? preColsZoom;
 
+    /// <summary>개발 중인 새 편집 엔진으로 이 회차를 읽기 전용으로 여는 시험 창(글은 바뀌지 않는다).</summary>
+    private void OpenEngineTest()
+    {
+        Cafeum.Engine.EngineLog.Hook = (m, e) => AppLog.Write(m, e);
+        var p = EffPaper;
+        var f = new Cafeum.Engine.EngineTestForm(editor.Text, EffFont, EffSize, EffLine, (float)p.Width, (float)p.Height, (float)p.Top, (float)p.Bottom, (float)(p.Left + p.Gutter), (float)p.Right);
+        f.Show(HostForm);
+    }
+
     private void SetPageCols(int cols)
     {
         if (cols > 1 && settings.Typewriter) { settings.Typewriter = false; editor.TypewriterMode = false; ShowToast("타입라이터를 끄고 나란히 봐요"); } // 타입라이터는 1쪽에서만 쓴다: 먼저 끈다

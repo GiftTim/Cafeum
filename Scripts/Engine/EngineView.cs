@@ -1,0 +1,366 @@
+using System.Numerics;
+using Vortice;
+using Vortice.Direct2D1;
+using Vortice.DCommon;
+using Vortice.Mathematics;
+using Color = System.Drawing.Color;
+
+#pragma warning disable WFO1000
+namespace Cafeum.Engine;
+
+/// <summary>
+/// 새 편집 엔진의 화면(1단계): 모든 쪽을 컨트롤 하나가 Direct2D로 그린다. 글 배치는 EngineText가 논리 크기로 하고, 배율은 그릴 때 변환으로만 곱한다.
+/// 이 단계는 읽기 전용: 커서 · 클릭 · 끌어 선택 · 방향키 · Home/End · PageUp/Down · Ctrl+낱말 이동 · Shift 선택 · 전체 선택 · 복사 · 스크롤 · 배율.
+/// </summary>
+internal sealed class EngineView : Control
+{
+    public readonly EngineText Doc = new();
+    private ID2D1Factory? factory;
+    private ID2D1HwndRenderTarget? rt;
+    private readonly VScrollBar vbar = new() { Visible = false };
+    private readonly HScrollBar hbar = new() { Visible = false };
+    private readonly System.Windows.Forms.Timer blink = new() { Interval = 530 };
+    private bool caretOn = true;
+
+    private float zoom = 1f;
+    private float sx, sy;                 // 스크롤(화면 픽셀)
+    private int caret, anchor;            // 커서 번호, 선택 기준점
+    private bool preferPrev;              // 줄이 이어진 곳에서 앞 줄 끝에 커서를 둔다
+    private float preferredX = -1;        // 위 · 아래 이동에서 지킬 가로 자리(쪽 안 x)
+    private bool dragging;
+    private const float Pad = 24f, Gap = 16f;
+
+    public Color DeskColor = Color.FromArgb(222, 221, 217);
+    public Color PaperColor = Color.FromArgb(253, 252, 250);
+    public Color InkColor = Color.FromArgb(40, 40, 40);
+    public Color MarkColor = Color.FromArgb(150, 150, 150);
+    public bool ShowMarks = true;
+
+    public event EventHandler? SelectionChanged;
+
+    public EngineView()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque | ControlStyles.Selectable, true);
+        TabStop = true;
+        Controls.Add(vbar); Controls.Add(hbar);
+        vbar.Scroll += (_, _) => { sy = vbar.Value; Invalidate(); };
+        hbar.Scroll += (_, _) => { sx = hbar.Value; Invalidate(); };
+        blink.Tick += (_, _) => { caretOn = !caretOn; Invalidate(); };
+        blink.Start();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { blink.Dispose(); rt?.Dispose(); factory?.Dispose(); Doc.Dispose(); }
+        base.Dispose(disposing);
+    }
+
+    // ───────── 글 · 선택 ─────────
+
+    public string DocText { get => Doc.Text; set { Doc.SetText(value); caret = anchor = 0; preferPrev = false; preferredX = -1; sx = sy = 0; UpdateScroll(); Invalidate(); } }
+    public float Zoom { get => zoom; set { zoom = Math.Clamp(value, 0.1f, 5f); UpdateScroll(); Invalidate(); } }
+    public int Caret => caret;
+    public int SelStart => Math.Min(anchor, caret);
+    public int SelLength => Math.Abs(caret - anchor);
+    public string SelectedText => Doc.Text.Substring(SelStart, SelLength);
+    public bool PreferPrev => preferPrev;
+
+    /// <summary>선택을 정한다(anchor에서 caret까지).</summary>
+    public void Select(int a, int b, bool prev = false)
+    {
+        anchor = Math.Clamp(a, 0, Doc.Length); caret = Math.Clamp(b, 0, Doc.Length); preferPrev = prev;
+        caretOn = true; blink.Stop(); blink.Start();
+        EnsureCaretVisible();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        Invalidate();
+    }
+
+    public void SelectAll() => Select(0, Doc.Length);
+
+    private new float Scale => zoom * DeviceDpi / 96f;
+    private float WorldW => Doc.PageW + 2 * Pad;
+    private float WorldH => Pad * 2 + Doc.PageCount * Doc.PageH + (Doc.PageCount - 1) * Gap;
+    private int ViewW => Math.Max(10, Width - (vbar.Visible ? vbar.Width : 0));
+    private int ViewH => Math.Max(10, Height - (hbar.Visible ? hbar.Height : 0));
+
+    /// <summary>쪽 page의 왼쪽 위(논리 크기, 세계 좌표).</summary>
+    private Vector2 PageOrigin(int page)
+    {
+        float x = ViewW / Scale > WorldW ? (ViewW / Scale - Doc.PageW) / 2f : Pad;
+        return new Vector2(x, Pad + page * (Doc.PageH + Gap));
+    }
+
+    private void UpdateScroll()
+    {
+        if (Width <= 0 || Height <= 0 || !IsHandleCreated) return;
+        float scale = Scale;
+        bool needV = false, needH = false;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            int vw = Width - (needV ? vbar.Width : 0), vh = Height - (needH ? hbar.Height : 0);
+            bool nh = WorldW * scale > vw, nv = WorldH * scale > vh;
+            if (nh == needH && nv == needV) break;
+            needH = nh; needV = nv;
+        }
+        vbar.Visible = needV; hbar.Visible = needH;
+        int viewW = ViewW, viewH = ViewH;
+        vbar.SetBounds(Width - vbar.Width, 0, vbar.Width, viewH);
+        hbar.SetBounds(0, Height - hbar.Height, viewW, hbar.Height);
+        if (needV)
+        {
+            vbar.Minimum = 0; vbar.LargeChange = Math.Max(1, viewH); vbar.SmallChange = Math.Max(1, (int)(Doc.LineDip * scale));
+            vbar.Maximum = Math.Max(vbar.LargeChange, (int)(WorldH * scale));
+            sy = Math.Clamp(sy, 0, Math.Max(0, vbar.Maximum - vbar.LargeChange + 1)); vbar.Value = (int)sy;
+        }
+        else sy = 0;
+        if (needH)
+        {
+            hbar.Minimum = 0; hbar.LargeChange = Math.Max(1, viewW); hbar.SmallChange = Math.Max(1, (int)(60 * scale));
+            hbar.Maximum = Math.Max(hbar.LargeChange, (int)(WorldW * scale));
+            sx = Math.Clamp(sx, 0, Math.Max(0, hbar.Maximum - hbar.LargeChange + 1)); hbar.Value = (int)sx;
+        }
+        else sx = 0;
+    }
+
+    private void ScrollBy(float dx, float dy)
+    {
+        if (vbar.Visible) { sy = Math.Clamp(sy + dy, 0, Math.Max(0, vbar.Maximum - vbar.LargeChange + 1)); vbar.Value = (int)sy; }
+        if (hbar.Visible) { sx = Math.Clamp(sx + dx, 0, Math.Max(0, hbar.Maximum - hbar.LargeChange + 1)); hbar.Value = (int)sx; }
+        Invalidate();
+    }
+
+    private void EnsureCaretVisible()
+    {
+        if (!IsHandleCreated || Doc.Lines.Count == 0) return;
+        var c = Doc.CaretPos(caret, preferPrev);
+        var o = PageOrigin(c.Page);
+        float scale = Scale;
+        float top = (o.Y + c.Y) * scale, bottom = (o.Y + c.Y + c.H) * scale, left = (o.X + c.X) * scale;
+        int vh = ViewH, vw = ViewW;
+        if (vbar.Visible)
+        {
+            if (top < sy) sy = top - 8; else if (bottom > sy + vh) sy = bottom - vh + 8;
+            sy = Math.Clamp(sy, 0, Math.Max(0, vbar.Maximum - vbar.LargeChange + 1)); vbar.Value = (int)sy;
+        }
+        if (hbar.Visible)
+        {
+            if (left < sx) sx = left - 24; else if (left > sx + vw - 8) sx = left - vw + 40;
+            sx = Math.Clamp(sx, 0, Math.Max(0, hbar.Maximum - hbar.LargeChange + 1)); hbar.Value = (int)sx;
+        }
+    }
+
+    // ───────── 그리기 ─────────
+
+    private void EnsureTarget()
+    {
+        if (rt != null) return;
+        factory ??= D2D1.D2D1CreateFactory<ID2D1Factory>();
+        var rp = new RenderTargetProperties { DpiX = 96f, DpiY = 96f };
+        var hp = new HwndRenderTargetProperties { Hwnd = Handle, PixelSize = new SizeI(Math.Max(1, Width), Math.Max(1, Height)), PresentOptions = PresentOptions.None };
+        rt = factory.CreateHwndRenderTarget(rp, hp);
+        rt.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Width <= 0 || Height <= 0) return;
+        try
+        {
+            EnsureTarget();
+            rt!.BeginDraw();
+            Draw(rt, ViewW, ViewH, sx, sy);
+            var r = rt.EndDraw();
+            if (r.Failure) { rt.Dispose(); rt = null; Invalidate(); } // 장치가 바뀌었다 → 다음에 다시 만든다
+        }
+        catch (Exception ex) { EngineLog.Write("새 편집 엔진 그리기 오류", ex); rt?.Dispose(); rt = null; }
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        try { rt?.Resize(new SizeI(Math.Max(1, Width), Math.Max(1, Height))); } catch { rt?.Dispose(); rt = null; }
+        UpdateScroll();
+        Invalidate();
+    }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); UpdateScroll(); }
+
+    /// <summary>그림 한 장을 그린다(창 · 시험 그림 둘 다 이 함수를 쓴다). rt는 BeginDraw가 불린 상태.</summary>
+    public void Draw(ID2D1RenderTarget target, int viewW, int viewH, float scrollX, float scrollY)
+    {
+        float scale = Scale;
+        target.Transform = Matrix3x2.Identity;
+        target.Clear(ToC4(DeskColor));
+        target.Transform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(-scrollX, -scrollY);
+        using var paper = target.CreateSolidColorBrush(ToC4(PaperColor));
+        using var edge = target.CreateSolidColorBrush(ToC4(Color.FromArgb(185, 185, 180)));
+        using var ink = target.CreateSolidColorBrush(ToC4(InkColor));
+        using var mark = target.CreateSolidColorBrush(ToC4(MarkColor));
+        using var sel = target.CreateSolidColorBrush(new Color4(0.30f, 0.52f, 0.90f, 0.35f));
+        using var cur = target.CreateSolidColorBrush(ToC4(Color.Black));
+        int lo = SelStart, hi = SelStart + SelLength;
+        var selRects = hi > lo ? Doc.SelectionRects(lo, hi) : null;
+        for (int pg = 0; pg < Doc.PageCount; pg++)
+        {
+            var o = PageOrigin(pg);
+            float top = o.Y * scale - scrollY, bottom = (o.Y + Doc.PageH) * scale - scrollY;
+            if (bottom < 0 || top > viewH) continue;
+            var pr = new RawRectF(o.X, o.Y, o.X + Doc.PageW, o.Y + Doc.PageH);
+            target.FillRectangle(pr, paper);
+            target.DrawRectangle(pr, edge, 1f / scale);
+            if (ShowMarks) DrawMarks(target, mark, o, scale);
+            // 선택(글 아래에 깔린다)
+            if (selRects != null)
+                foreach (var r in selRects) if (r.Page == pg) target.FillRectangle(new RawRectF(o.X + r.X, o.Y + r.Y, o.X + r.X + r.W, o.Y + r.Y + r.H), sel);
+            // 글: 쪽에 놓인 줄들을 문단 단위로 묶어 그린다(문단이 쪽에 걸치면 쪽마다 그 쪽 몫의 줄만 보이게 자른다)
+            var (first, last) = Doc.PageLines(pg);
+            for (int i = first; i >= 0 && i <= last;)
+            {
+                var g0 = Doc.Lines[i];
+                int j = i;
+                while (j + 1 <= last && Doc.Lines[j + 1].Para == g0.Para) j++;
+                var lay = Doc.Para(g0.Para);
+                float yTop = Doc.Lines[i].Y, yBot = Doc.Lines[j].Y + Doc.Lines[j].Height;
+                float originY = o.Y + yTop - lay.Lines[g0.Line].Top;
+                var clip = new RawRectF(o.X, o.Y + yTop, o.X + Doc.PageW, o.Y + yBot);
+                target.PushAxisAlignedClip(clip, Vortice.Direct2D1.AntialiasMode.Aliased);
+                target.DrawTextLayout(new Vector2(o.X + Doc.MLeft, originY), lay.Layout, ink, DrawTextOptions.None);
+                target.PopAxisAlignedClip();
+                i = j + 1;
+            }
+            // 커서
+            if (caretOn && Doc.Lines.Count > 0 && SelLength == 0 || (caretOn && Doc.Lines.Count > 0 && Focused))
+            {
+                var c = Doc.CaretPos(caret, preferPrev);
+                if (c.Page == pg)
+                {
+                    float w = Math.Max(1.2f, 1.4f / scale);
+                    target.FillRectangle(new RawRectF(o.X + c.X, o.Y + c.Y + c.H * 0.08f, o.X + c.X + w, o.Y + c.Y + c.H * 0.92f), cur);
+                }
+            }
+        }
+    }
+
+    private void DrawMarks(ID2D1RenderTarget t, ID2D1SolidColorBrush b, Vector2 o, float scale)
+    {
+        float xl = Doc.MLeft - 2f, xr = Doc.PageW - Doc.MRight + 2f, top = Doc.MTop, bot = Doc.PageH - Doc.MBottom, arm = 14f, tall = 9f, w = 1f / Math.Max(1f, scale) * 1.2f;
+        void L(float x1, float y1, float x2, float y2) => t.DrawLine(new Vector2(o.X + x1, o.Y + y1), new Vector2(o.X + x2, o.Y + y2), b, Math.Max(w, 0.8f / scale));
+        L(xl - arm, top, xl, top); L(xl, top, xl, top - tall);
+        L(xr + arm, top, xr, top); L(xr, top, xr, top - tall);
+        L(xl - arm, bot, xl, bot); L(xl, bot, xl, bot + tall);
+        L(xr + arm, bot, xr, bot); L(xr, bot, xr, bot + tall);
+    }
+
+    private static Color4 ToC4(Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
+
+    // ───────── 마우스 ─────────
+
+    /// <summary>창 안 점(화면 픽셀) → 쪽 번호와 쪽 왼쪽 위 기준 좌표.</summary>
+    private (int Page, float X, float Y) ToPage(Point p)
+    {
+        float scale = Scale;
+        float wx = (p.X + sx) / scale, wy = (p.Y + sy) / scale;
+        int pg = (int)Math.Floor((wy - Pad + Gap / 2f) / (Doc.PageH + Gap));
+        pg = Math.Clamp(pg, 0, Doc.PageCount - 1);
+        var o = PageOrigin(pg);
+        return (pg, wx - o.X, wy - o.Y);
+    }
+
+    private int IndexAt(Point p) { var (pg, x, y) = ToPage(p); return Doc.HitTest(pg, x, y); }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Focus();
+        if (e.Button != MouseButtons.Left) return;
+        int idx = IndexAt(e.Location);
+        preferredX = -1;
+        if (e.Clicks >= 3) { int p = Doc.ParaOf(idx); Select(Doc.ParaStart(p), Doc.ParaEnd(p) + (Doc.ParaEnd(p) < Doc.Length ? 1 : 0)); return; }
+        if (e.Clicks == 2) { var (s, en) = Doc.WordAt(idx); Select(s, en); return; }
+        bool shift = (ModifierKeys & Keys.Shift) != 0;
+        Select(shift ? anchor : idx, idx);
+        dragging = true;
+        Capture = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!dragging) return;
+        // 창 밖으로 끌면 그쪽으로 스크롤
+        if (e.Y < 20) ScrollBy(0, -20); else if (e.Y > ViewH - 20) ScrollBy(0, 20);
+        if (e.X < 20) ScrollBy(-20, 0); else if (e.X > ViewW - 20) ScrollBy(20, 0);
+        int idx = IndexAt(e.Location);
+        if (idx != caret) { caret = idx; preferPrev = false; caretOn = true; SelectionChanged?.Invoke(this, EventArgs.Empty); Invalidate(); }
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); dragging = false; Capture = false; }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if ((ModifierKeys & Keys.Control) != 0) { Zoom = zoom * (e.Delta > 0 ? 1.1f : 1 / 1.1f); return; }
+        float step = Doc.LineDip * Scale * 3 * (e.Delta / 120f);
+        if ((ModifierKeys & Keys.Shift) != 0) ScrollBy(-step, 0); else ScrollBy(0, -step);
+    }
+
+    // ───────── 키 ─────────
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        switch (keyData & Keys.KeyCode)
+        {
+            case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: return true;
+        }
+        return base.IsInputKey(keyData);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        bool ctrl = e.Control, shift = e.Shift;
+        int target = caret; bool prev = false, vertical = false, handled = true;
+        switch (e.KeyCode)
+        {
+            case Keys.Left:
+                if (!shift && SelLength > 0) { target = SelStart; break; }
+                target = ctrl ? Doc.Word(caret, -1) : Doc.Left(caret); break;
+            case Keys.Right:
+                if (!shift && SelLength > 0) { target = SelStart + SelLength; break; }
+                target = ctrl ? Doc.Word(caret, +1) : Doc.Right(caret); break;
+            case Keys.Up: case Keys.Down:
+                {
+                    vertical = true;
+                    int dir = e.KeyCode == Keys.Up ? -1 : 1;
+                    if (preferredX < 0) preferredX = Doc.CaretPos(caret, preferPrev).X;
+                    target = Doc.LineMove(caret, dir, preferredX, preferPrev);
+                    break;
+                }
+            case Keys.Home: target = ctrl ? 0 : Doc.LineStart(caret, preferPrev); break;
+            case Keys.End: if (ctrl) target = Doc.Length; else { target = Doc.LineEnd(caret, preferPrev); prev = true; } break;
+            case Keys.PageUp: case Keys.PageDown:
+                {
+                    vertical = true;
+                    if (preferredX < 0) preferredX = Doc.CaretPos(caret, preferPrev).X;
+                    int lines = Math.Max(1, (int)(ViewH / Scale / Doc.LineDip) - 2) * (e.KeyCode == Keys.PageUp ? -1 : 1);
+                    int li = Math.Clamp(Doc.LineOf(caret, preferPrev) + lines, 0, Doc.Lines.Count - 1);
+                    var gl = Doc.Lines[li];
+                    target = Doc.HitTest(gl.Page, preferredX, gl.Y + gl.Height * 0.5f);
+                    break;
+                }
+            case Keys.A when ctrl: SelectAll(); e.SuppressKeyPress = true; return;
+            case Keys.C when ctrl: if (SelLength > 0) { try { Clipboard.SetText(SelectedText.Replace("\n", "\r\n")); } catch { } } e.SuppressKeyPress = true; return;
+            default: handled = false; break;
+        }
+        if (!handled) return;
+        e.Handled = true; e.SuppressKeyPress = true;
+        if (!vertical) preferredX = -1;
+        Select(shift ? anchor : target, target, prev);
+    }
+
+    // ───────── 시험용: 선택 · 위치를 바로 읽고 정한다 ─────────
+
+    public (int Page, float X, float Y, float H) CaretRect() => Doc.CaretPos(caret, preferPrev);
+}

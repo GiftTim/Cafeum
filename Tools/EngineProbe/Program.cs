@@ -11,7 +11,8 @@ using Vortice.Mathematics;
 
 static class P
 {
-    static void Main()
+    public static void Stage0Public() => Stage0();
+    static void Stage0()
     {
         string font = "함초롬바탕";
         float widthDip = 700f, lineDip = 29f;
@@ -86,5 +87,19 @@ static class P
             bmp.Save(path, ImageFormat.Png);
             Console.WriteLine($"[4] 배율 {zoom * 100:0}% 그림 저장: {path}");
         }
+    }
+}
+
+static class Entry
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        string mode = args.Length > 0 ? args[0] : "stage0";
+        if (mode == "stage0") P.Stage0Public();
+        else if (mode == "stage1") Stage1.Run();
+        else if (mode == "smoke") Smoke.Run();
+        else if (mode == "view") { var t = args.Length > 1 ? File.ReadAllText(args[1]) : string.Join("\n", Enumerable.Range(1, 400).Select(i => i + "번째 문단입니다. 새 편집 엔진 시험용 글입니다.")); Application.Run(new Cafeum.Engine.EngineTestForm(t, "함초롬바탕", 11f, 160f, 210, 297, 15, 10, 15, 10)); }
     }
 }
