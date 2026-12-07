@@ -187,7 +187,7 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     /// <summary>파일 트리가 닫혀 있을 때 펼치면 줄어들 폭(px). 2쪽 이상 나란히 볼 때 배율은 파일 트리를 펼친 폭을 기준으로 맞춰서, 트리를 열고 닫아도 가로 스크롤이 생기지 않고 배율도 그대로다. 트리가 열려 있으면 0.</summary>
     internal static int TreeReserve;
     private int autoZoom = 100; // 저장된 배율이 없는 회차: 창 폭에 맞춰 자동으로 줄인 배율(저장하지 않는다)
-    private int Zoom => Math.Clamp(lookRec?.LookZoom ?? autoZoom, 50, 300);
+    private int Zoom => Math.Clamp(lookRec?.LookZoom ?? autoZoom, 25, 300);
 
     /// <summary>이 회차에 기억해 둔 서식(없으면 설정의 기본값): 글꼴 · 크기 · 배율 · 문단 서식. 뷰어와 같은 기록(BookRecord)을 읽어서 두 화면이 똑같이 보인다.</summary>
     private void ApplyLook()
@@ -265,7 +265,7 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     private void SetZoom(int percent)
     {
         if (lookRec == null) return;
-        int z = Math.Clamp(percent, 50, 300);
+        int z = Math.Clamp(percent, 25, 300);
         lookRec.LookZoom = z; // 직접 정한 배율은 기억하고, 이 뒤로는 자동 맞춤을 하지 않는다
         library.MarkDirty();
         library.SaveIfDirty();

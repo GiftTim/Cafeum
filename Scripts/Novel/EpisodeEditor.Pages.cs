@@ -18,17 +18,28 @@ internal sealed partial class EpisodeEditor
         editorHost.BackColor = desk;
     }
 
+    private int? preColsZoom;
+
     private void SetPageCols(int cols)
     {
         if (cols > 1 && settings.Typewriter) { settings.Typewriter = false; editor.TypewriterMode = false; ShowToast("타입라이터를 끄고 나란히 봐요"); } // 타입라이터는 1쪽에서만 쓴다: 먼저 끈다
+        int prevCols = settings.EpisodePageCols;
+        if (prevCols == 1 && cols > 1) preColsZoom = lookRec?.LookZoom; // 1쪽에서 직접 정했던 배율(없으면 null = 자동)을 기억해 둔다
         settings.EpisodePageCols = Math.Clamp(cols, 1, 4);
         settings.Save();
         ApplyLook();
-        if (lookRec?.LookZoom != null && cols > 1)
+        if (cols == 1 && prevCols > 1 && lookRec != null)
+        {
+            // 나란히 보려고 줄인 배율을 풀고 1쪽에서 쓰던 배율로 돌아간다(없으면 창 폭에 맞춘 자동 배율)
+            if (preColsZoom is int pz) SetZoom(pz);
+            else if (lookRec.LookZoom != null) { lookRec.LookZoom = null; library.MarkDirty(); library.SaveIfDirty(); autoZoom = 100; AutoFitZoom(); ApplyLook(); }
+            preColsZoom = null;
+        }
+        else if (cols > 1 && lookRec?.LookZoom != null)
         {
             // 직접 정한 배율이 있어도 나란히 볼 때는 쪽 수가 바뀔 때마다 파일 트리를 펼친 폭에 가로 스크롤이 안 생기는 가장 큰 배율(100% 이하)로 맞춘다(없으면 자동 맞춤이 한다)
             int gaps = (cols - 1) * LogicalToDeviceUnits(14), pad = LogicalToDeviceUnits(48);
-            int z = Math.Clamp((editor.ViewportClient.Width - TreeReserve - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols), 50, 100);
+            int z = Math.Clamp((editor.ViewportClient.Width - TreeReserve - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols), 25, 100);
             if (z != Zoom) SetZoom(z);
         }
         else if (lookRec?.LookZoom != null && editor.GridWidth > editor.ViewportClient.Width) FitPage(false);
@@ -44,7 +55,7 @@ internal sealed partial class EpisodeEditor
         int vw = editor.ViewportClient.Width - (cols > 1 ? TreeReserve : 0), pad = LogicalToDeviceUnits(48); // 2쪽 이상은 파일 트리를 펼친 폭 기준
         int gaps = (cols - 1) * LogicalToDeviceUnits(14);
         if (vw <= pad + gaps + 50) return; // 아직 크기가 잡히지 않았다
-        int z = Math.Clamp((vw - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols), 50, 100);
+        int z = Math.Clamp((vw - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols), 25, 100);
         if (z == autoZoom) return;
         autoZoom = z;
         ApplyLook();
@@ -72,7 +83,7 @@ internal sealed partial class EpisodeEditor
         int cols = editor.Columns, gaps = (cols - 1) * LogicalToDeviceUnits(14);
         int z = (vp.Width - pad - gaps) * 100 / Math.Max(1, editor.CellWidth100 * cols);
         if (wholePage) z = Math.Min(z, (vp.Height - pad) * 100 / Math.Max(1, MmToPx(p.Height)));
-        SetZoom(Math.Clamp(z, 50, 300));
+        SetZoom(Math.Clamp(z, 25, 300));
     }
 
     private ToolStripMenuItem BuildPageMenu()

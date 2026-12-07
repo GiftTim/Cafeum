@@ -341,6 +341,7 @@ internal sealed partial class PagedEditor : Control, IEpisodeBox
     {
         if (header == null) return;
         int y0 = GapTop - pos;
+        if (hbar.Visible) sheetX = S(24) - hpos; // 가로로 밀면 쪽들의 자리도 같이 움직인다(LayoutAll에서만 정하면 스크롤해도 화면이 안 움직인다)
         int CellX(int col) => sheetX + col * (CellW + ColGap);
         header.Location = new Point(CellX(0) + (CellW - HeadW) / 2, y0);
         int px = (CellW - pageW) / 2;
