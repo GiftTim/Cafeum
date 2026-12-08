@@ -102,9 +102,9 @@ internal static class AppShared
     {
         foreach (var f in files)
         {
-            var pip = new PipForm(f);
-            Track(pip);
-            pip.Show(vaults.LastOrDefault(v => !v.IsDisposed)); // 열려 있는 Cafeum 창이 있으면 그 앞에(없으면 혼자 뜬다)
+            // PIP 창은 하나만: 이미 떠 있으면 그 창에 탭으로 더한다. 새로 뜰 때는 열려 있는 Cafeum 창이 있으면 그 앞에(없으면 혼자 뜬다)
+            var pip = PipForm.Open(f, vaults.LastOrDefault(v => !v.IsDisposed), out bool isNew);
+            if (isNew) Track(pip);
         }
     }
 

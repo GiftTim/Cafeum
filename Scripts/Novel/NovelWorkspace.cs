@@ -466,9 +466,15 @@ internal sealed class NovelWorkspace : Panel
             var held = new List<DocPane>();
             foreach (var pane in new[] { left, right }) if (pane.BeginPip(path)) held.Add(pane); // 참고 자료 탭은 칸을 그대로 두고 안내 글만 남긴다
             if (held.Count == 0) CloseDocsUnder(path); // 회차 · 위키는 같은 문서를 두 곳에서 고치지 않게 칸을 닫는다
-            var pip = new PipForm(path);
-            pip.FormClosed += (_, _) => { foreach (var pane in held) if (!pane.IsDisposed) pane.EndPip(path); };
-            pip.Show(FindForm()); // Cafeum 창이 전체 화면이어도(항상 위여도) PIP는 그 앞에 뜬다(소유 창). 작업표시줄 버튼은 PipForm이 따로 만든다
+            // PIP 창은 하나만: 이미 떠 있으면 그 창에 탭으로 더한다. 새로 뜰 때는 Cafeum 창이 전체 화면이어도(항상 위여도) 그 앞에 뜬다(소유 창)
+            var pip = PipForm.Open(path, FindForm(), out _);
+            void Closed(string p)
+            {
+                if (!string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) return;
+                pip.TabClosed -= Closed;
+                foreach (var pane in held) if (!pane.IsDisposed) pane.EndPip(path); // 그 탭을 닫으면 칸에 남겨 둔 안내 글도 걷는다
+            }
+            pip.TabClosed += Closed;
         });
     }
 

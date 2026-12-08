@@ -61,6 +61,7 @@ public partial class MainForm
             cts.Dispose();
         }
 
+        if (IsDisposed || Disposing) return; // 읽는 사이에 창(PIP 탭 등)이 닫혔다
         ShowLoadedText(path, text, prepared: null, fromZip: false);
     }
 
