@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Cafeum;
 
 /// <summary>
-/// 설정 · 기록 JSON 파일(settings · library · schedule · pomodoro · canvas, 작품 폴더의 .cafeum.json · 메모)을 안전하게 읽고 쓰는 공용 도구.
+/// 설정 · 기록 JSON 파일(settings · library · schedule · pomodoro · 작품 폴더의 .cafeum.json · 메모)을 안전하게 읽고 쓰는 공용 도구.
 ///
 /// 쓰기: ① 먼저 글자로 만들어 본다(NaN 같은 값에서 여기서 실패하면 기존 파일은 손대지 않는다)
 ///       ② 이번 실행에서 처음 저장하는 파일이면 지금 파일을 .bak으로 복사해 둔다

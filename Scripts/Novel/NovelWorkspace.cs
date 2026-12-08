@@ -163,17 +163,17 @@ internal sealed class NovelWorkspace : Panel
         Tree.WikiOpenSplitRequested += p => Open(p, split: true);
         Tree.WikiClassRenamed += (o, n) => { left.GroupRenamed(o, n); right.GroupRenamed(o, n); }; // 분류 이름을 바꾸면 열려 있던 그 분류의 쪽도 새 이름으로
         Tree.GroupOpenRequested += (k, key) => OpenGroup(k, key); // 파일 트리 분류 줄의 [분류 문서 열기]
-        Tree.CanvasRequested += g => { if (NovelPath is string d) Open(CanvasStore.PathFor(d, g), split: false); }; // 에피소드 그룹의 캔버스
+        Tree.CanvasRequested += g => { if (NovelPath is string d) Open(PlotBoardStore.PathFor(d, g), split: false); }; // 에피소드 그룹의 플롯 보드
         Tree.SnapDragging += ShowSnap;
         Tree.SnapDropped += DropSnap;
         Tree.WikiAboutToChange += p => CloseDocsUnder(p);
         var renamedPanes = new List<DocPane>();
         Tree.PathAboutToChange += p => { renamedPanes.Clear(); renamedPanes.AddRange(CloseDocsUnder(p)); };
-        Tree.EpisodeRenamed += (_, np) => { foreach (var pane in renamedPanes) pane.Open(np); renamedPanes.Clear(); };
+        Tree.EpisodeRenamed += (op, np) => { foreach (var pane in renamedPanes) pane.Open(np); renamedPanes.Clear(); RelinkBoards(op, np); };
 
         treeFrame = new PaneFrame("", "파일 트리") { Dock = DockStyle.Fill };
         treeFrame.Body.Controls.Add(Tree);
-        treeFrame.CloseRequested += () => SetTreeVisible(false);
+        treeFrame.ShowClose = false; // 파일 트리는 [×] 없이(아이콘 막대의 [파일 트리]로 여닫는다)
         treeGlyph = treeFrame.Glyph;
         memoList = new StickyListPanel { Dock = DockStyle.Fill, Visible = false };
         treeFrame.Body.Controls.Add(memoList);
@@ -320,6 +320,27 @@ internal sealed class NovelWorkspace : Panel
         bool onRight = pt.X >= half;
         area = inner.RectangleToScreen(onRight ? new Rectangle(half, 0, inner.Width - half, inner.Height) : new Rectangle(0, 0, half, inner.Height));
         return onRight ? right : left;
+    }
+
+    /// <summary>플롯 보드에서 에피소드 · 위키 문서를 눌렀을 때: 옆 칸에 같은 종류(에피소드면 에피소드, 위키면 위키)가 열려 있으면 그 칸을 누른 문서로 바꾸고(보드는 그대로),
+    /// 아니면 보드를 닫고 보드가 있던 칸에 연다.</summary>
+    public void OpenFromBoard(DocPane board, string path, bool episode)
+    {
+        string full = Path.GetFullPath(path);
+        var other = board == left ? right : left;
+        bool otherShown = other == left || !inner.Panel2Collapsed;
+        var target = otherShown && (episode ? other.HasEpisode : other.HasWiki) ? other : board;
+        if (!string.Equals(target.DocPath, full, StringComparison.OrdinalIgnoreCase)) target.Open(full);
+        FocusPane(target);
+    }
+
+    /// <summary>회차 이름이 바뀌면 플롯 보드의 링크도 새 이름을 가리키게 한다(열려 있는 보드는 먼저 저장하고, 고친 뒤 다시 읽는다).</summary>
+    private void RelinkBoards(string oldPath, string newPath)
+    {
+        if (NovelPath is not string d || PlotBoardStore.IsBoard(newPath)) return;
+        left.SaveBoard(); right.SaveBoard();
+        PlotBoardStore.RelinkAll(d, oldPath, newPath);
+        left.ReloadBoard(); right.ReloadBoard();
     }
 
     private void ShowSnap(Point screen)
@@ -1061,7 +1082,7 @@ internal class PaneFrame : Panel
 
     public virtual void SetPalette(LibraryPalette p) { header.SetPalette(p); BackColor = Body.BackColor = p.Main; }
 
-    /// <summary>[더보기]에 마우스를 올리면 옆으로 펼칠 메뉴 항목들(문서 · 캔버스 · 위키의 `···` 메뉴). 주지 않으면(null) 눌렀을 때 예전 `···` 메뉴가 뜬다. restore는 메뉴가 닫힌 뒤 항목을 제자리로 돌려놓는다.</summary>
+    /// <summary>[더보기]에 마우스를 올리면 옆으로 펼칠 메뉴 항목들(문서 · 위키의 `···` 메뉴). 주지 않으면(null) 눌렀을 때 예전 `···` 메뉴가 뜬다. restore는 메뉴가 닫힌 뒤 항목을 제자리로 돌려놓는다.</summary>
     protected virtual ToolStripItem[]? MoreItems(out Action? restore) { restore = null; return null; }
     /// <summary>MoreItems를 줄 수 있는 상태인가(하위 메뉴를 만들지 정한다).</summary>
     protected virtual bool HasMoreItems => false;
@@ -1241,7 +1262,7 @@ internal sealed class DocPane : PaneFrame
     // PIP로 내보낸 참고 자료 탭 자리에 남겨 두는 안내(네모는 그대로 두고 가운데에 글만): "PIP 모드에서 진행 중"
     private readonly Label pipNote = new() { Text = "PIP 모드에서 진행 중", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false, UseMnemonic = false, AutoSize = false };
     private WikiPage? wiki;
-    private PlotCanvasPage? canvas; // 에피소드 그룹의 플롯 캔버스
+    private PlotBoardPage? canvas; // 에피소드 그룹의 플롯 보드
     private WikiGroupPage? group;   // 대분류 · 분류 쪽
     private readonly List<(string Kind, string Key)> groupBack = new(); // 대분류 · 분류 쪽에서 거쳐 온 쪽들([<] 뒤로 가기)
     private Action? groupReload;
@@ -1249,6 +1270,13 @@ internal sealed class DocPane : PaneFrame
     private LibraryPalette? palette;
 
     public string? DocPath { get; private set; }
+    /// <summary>이 칸에 플롯 보드가 열려 있으면 저장한다 · 파일에서 다시 읽는다(회차 이름이 바뀌어 링크를 고칠 때).</summary>
+    public void SaveBoard() => canvas?.Save();
+    /// <summary>이 칸에 회차 편집기가 열려 있는가.</summary>
+    public bool HasEpisode => episode != null;
+    /// <summary>이 칸에 위키 문서가 열려 있는가.</summary>
+    public bool HasWiki => wiki?.DocPath != null;
+    public void ReloadBoard() => canvas?.Reload();
     /// <summary>이 칸에 열린 에피소드의 글자 수 세기 위젯을 켜고 끈다(에피소드가 아니면 아무 일도 없다).</summary>
     public void ToggleCountWidget() { doc?.ToggleCountWidget(); episode?.ToggleCountWidget(); }
     /// <summary>글자 수 세기 설정 창을 연다(에피소드가 아니면 아무 일도 없다).</summary>
@@ -1424,17 +1452,18 @@ internal sealed class DocPane : PaneFrame
         if (IsRefFile(path)) { OpenRef(path); return; } // 참고 자료는 한 칸 안에서 탭으로 여러 개 연다
         CloseContent();
         DocPath = path;
-        if (CanvasStore.IsCanvas(path))
+        if (PlotBoardStore.IsBoard(path))
         {
-            // 플롯 캔버스: 노드를 두 번 누르면 원본을 옆 칸에 연다(캔버스는 그대로 두고)
-            canvas = new PlotCanvasPage(path, owner.NovelPath ?? Path.GetDirectoryName(Path.GetDirectoryName(path))!) { Dock = DockStyle.Fill };
+            // 플롯 보드: 블록의 위키 · 에피소드 링크를 누르면 원본을 옆 칸에 연다(보드는 그대로 두고)
+            canvas = new PlotBoardPage(path, owner.NovelPath ?? Path.GetDirectoryName(Path.GetDirectoryName(path))!) { Dock = DockStyle.Fill };
             if (palette != null) canvas.ApplyTheme(palette);
-            canvas.OpenRequested += p => owner.Open(p, split: true);
+            canvas.OpenRequested += p => owner.OpenFromBoard(this, p, episode: false);
+            canvas.EpisodeRequested += p => owner.OpenFromBoard(this, p, episode: true);
             Body.Controls.Add(canvas);
             canvas.BringToFront();
-            Glyph = CanvasStore.Glyph;
-            Title = Path.GetFileNameWithoutExtension(path) + " 캔버스";
-            ShowMore = true;
+            Glyph = PlotBoardStore.Glyph;
+            Title = PlotBoardStore.GroupOf(path) + " 플롯";
+            ShowMore = false;
         }
         else if (IsWiki(path))
         {
@@ -1764,7 +1793,7 @@ internal sealed class DocPane : PaneFrame
         m.Show(screen);
     }
 
-    protected override bool HasMoreItems => doc != null || episode != null || canvas != null || wiki?.DocPath != null || (group != null && group.Kind != "class");
+    protected override bool HasMoreItems => doc != null || episode != null || wiki?.DocPath != null || (group != null && group.Kind != "class");
 
     protected override ToolStripItem[]? MoreItems(out Action? restore)
     {
@@ -1781,7 +1810,7 @@ internal sealed class DocPane : PaneFrame
         }
         if (episode != null)
             return episode.TakeMenuItems().ToArray();
-        if (canvas != null) return Drain(canvas.BuildMenu()); // 캔버스: 내보내기 · 가져오기 · 설정
+
         if (group != null && group.Kind != "class")
         {
             string key = group.Key;
@@ -1802,7 +1831,7 @@ internal sealed class DocPane : PaneFrame
             return;
         }
         if (episode != null) { episode.ShowMenu(anchor, at); return; } // 회차 편집기의 문서 메뉴
-        if (canvas != null) { canvas.ShowMenuAt(anchor, at); return; } // 캔버스: 내보내기 · 가져오기 · 설정
+
         if (group != null) { ShowGroupMenu(anchor, at); return; } // 대분류 · 분류 쪽: 만들기 · 지우기
         wiki?.ShowMenuAt(anchor, at);
     }

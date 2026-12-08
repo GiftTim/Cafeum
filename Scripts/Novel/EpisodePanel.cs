@@ -33,7 +33,7 @@ internal sealed class EpisodePanel : Panel
     public event Action<string>? PathAboutToChange;
     public event Action<string>? WikiOpenRequested;
     public event Action<string>? WikiOpenSplitRequested;
-    /// <summary>에피소드 그룹 줄의 [캔버스]를 눌렀다(그룹 이름).</summary>
+    /// <summary>에피소드 그룹 줄의 [플롯 보드]를 눌렀다(그룹 이름).</summary>
     public event Action<string>? CanvasRequested;
     /// <summary>파일 트리에서 분류의 [분류 문서 열기]를 눌렀다("class", 이름).</summary>
     public event Action<string, string>? GroupOpenRequested;
@@ -252,20 +252,14 @@ internal sealed class EpisodePanel : Panel
         m.Items.Add("PIP 모드로 열기", null, (_, _) => PipRequested?.Invoke(path));
         m.Items.Add("탐색기에서 보기", null, (_, _) => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""));
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add("휴지통으로 보내기", null, (_, _) => BeginInvoke(() =>
+        m.Items.Add("도서관에 반납하기", null, (_, _) => BeginInvoke(() =>
         {
-            if (NovelPath != null && LibraryShelf.IsLoan(NovelPath, path))
-            {
-                // 도서관에서 빌린 자료: 지우면 휴지통이 아니라 원래 있던 도서관 목록으로 돌아간다
-                if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(path)}'은(는) 도서관에서 빌린 자료예요.\n지우면 도서관으로 돌아가요. 돌려보낼까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                PathAboutToChange?.Invoke(path);
-                try { LibraryShelf.ReturnLoan(NovelPath, path); } catch (Exception ex) { Warn($"도서관으로 돌려보내지 못했어요: {ex.Message}"); }
-                ReloadRefs();
-                return;
-            }
-            if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(path)}' 참고 자료를 휴지통으로 보낼까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            // 참고 자료는 휴지통으로 보내지 않고 도서관으로 돌려보낸다: 빌린 자료는 원래 목록으로, 작품에 직접 넣은 자료는 도서관 맨 위로
+            if (NovelPath == null) return;
+            if (MessageBox.Show(FindForm(), $"'{Path.GetFileName(path)}' 참고 자료를 도서관에 반납할까요?", AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             PathAboutToChange?.Invoke(path);
-            try { FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin); } catch (Exception ex) { Warn($"삭제하지 못했어요: {ex.Message}"); }
+            try { if (LibraryShelf.ReturnToLibrary(LibraryShelf.VaultOf(NovelPath), new[] { path }) == 0) Warn("도서관에 반납하지 못했어요."); }
+            catch (Exception ex) { Warn($"도서관에 반납하지 못했어요: {ex.Message}"); }
             ReloadRefs();
         }));
         m.Show(screen);
@@ -313,11 +307,11 @@ internal sealed class EpisodePanel : Panel
         Reloaded?.Invoke();
     }
 
-    /// <summary>끌어 놓은 줄의 키를 열 문서 경로로: 에피소드 그룹 줄("grp:이름")이면 그 그룹의 플롯 캔버스 파일.</summary>
+    /// <summary>끌어 놓은 줄의 키를 열 문서 경로로: 에피소드 그룹 줄("grp:이름")이면 그 그룹의 플롯 보드 파일.</summary>
     private string SnapPathOf(string key) =>
-        key.StartsWith("grp:", StringComparison.Ordinal) && NovelPath is string d ? CanvasStore.PathFor(d, key.Substring(4)) : key;
+        key.StartsWith("grp:", StringComparison.Ordinal) && NovelPath is string d ? PlotBoardStore.PathFor(d, key.Substring(4)) : key;
 
-    /// <summary>이 에피소드 그룹의 캔버스를 열어 달라(소설 메인 목록의 그룹 줄에서).</summary>
+    /// <summary>이 에피소드 그룹의 플롯 보드를 열어 달라(소설 메인 목록의 그룹 줄에서).</summary>
     public void RequestCanvas(string group) => CanvasRequested?.Invoke(group);
 
     public void ShowGroupMenu(string group, Point screen)
@@ -331,22 +325,22 @@ internal sealed class EpisodePanel : Panel
         {
             using var dlg = new NovelInputDialog("그룹 이름 바꾸기", "그룹 이름", group);
             if (dlg.ShowDialogOver(FindForm()) != DialogResult.OK) return;
-            string oldCanvas = CanvasStore.PathFor(dir, group);
-            PathAboutToChange?.Invoke(oldCanvas); // 그 그룹의 캔버스가 열려 있으면 닫았다가
+            string oldCanvas = PlotBoardStore.PathFor(dir, group);
+            PathAboutToChange?.Invoke(oldCanvas); // 그 그룹의 플롯 보드가 열려 있으면 닫았다가
             string renamed = NovelStore.RenameGroup(dir, group, dlg.FirstValue);
-            CanvasStore.Rename(dir, group, renamed); // 캔버스 파일도 새 이름으로
-            EpisodeRenamed?.Invoke(oldCanvas, CanvasStore.PathFor(dir, renamed)); // 새 이름으로 다시 연다
+            PlotBoardStore.Rename(dir, group, renamed); // 보드 파일도 새 이름으로
+            EpisodeRenamed?.Invoke(oldCanvas, PlotBoardStore.PathFor(dir, renamed)); // 새 이름으로 다시 연다
             Reload();
             Reloaded?.Invoke();
         }));
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("그룹 지우기 (에피소드는 그룹 밖으로 나와요)", null, (_, _) => BeginInvoke(() =>
         {
-            bool hasCanvas = File.Exists(CanvasStore.PathFor(dir, group));
-            if (MessageBox.Show(FindForm(), $"'{group}' 그룹을 지울까요?\n그룹 안의 에피소드는 지워지지 않고 그룹 밖으로 나와요." + (hasCanvas ? "\n이 그룹의 플롯 캔버스는 휴지통으로 가요." : ""), AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            PathAboutToChange?.Invoke(CanvasStore.PathFor(dir, group)); // 캔버스가 열려 있으면 먼저 닫는다
+            bool hasCanvas = File.Exists(PlotBoardStore.PathFor(dir, group));
+            if (MessageBox.Show(FindForm(), $"'{group}' 그룹을 지울까요?\n그룹 안의 에피소드는 지워지지 않고 그룹 밖으로 나와요." + (hasCanvas ? "\n이 그룹의 플롯 보드는 휴지통으로 가요." : ""), AppShared.AppDisplayName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            PathAboutToChange?.Invoke(PlotBoardStore.PathFor(dir, group)); // 보드가 열려 있으면 먼저 닫는다
             NovelStore.DeleteGroup(dir, group);
-            CanvasStore.Delete(dir, group);
+            PlotBoardStore.Delete(dir, group);
             Reload();
             Reloaded?.Invoke();
         }));
@@ -786,7 +780,7 @@ internal sealed class NovelTreeView : Control
     public event Action<List<string>>? EpisodeOrderChanged;
     /// <summary>순서 바꾸기로 다른 그룹(null이면 그룹 밖)에 놓았다. EpisodeOrderChanged보다 먼저 온다.</summary>
     public event Action<string, string?>? GroupChanged;
-    /// <summary>그룹 줄 오른쪽 [캔버스] 아이콘을 눌렀다(그룹 이름).</summary>
+    /// <summary>그룹 줄 오른쪽 [플롯 보드] 아이콘을 눌렀다(그룹 이름).</summary>
     public event Action<string>? CanvasRequested;
     public event Action<string, bool>? RefChosen;
     public event Action? AddRefRequested;
@@ -938,7 +932,7 @@ internal sealed class NovelTreeView : Control
     private int RowTop(int index) { int top = S(4) - Offset; for (int i = 0; i < index; i++) top += RowH(rows[i]); return top; }
     private int Width0 => ClientSize.Width - scroll.Width; // 스크롤바 자리는 늘 비워 둔다(스크롤이 생겨도 글 폭이 변하지 않게)
     private Rectangle PlusRect(int i) { int top = RowTop(i), h = RowH(rows[i]); return new Rectangle(Width0 - S(36), top + (h - S(24)) / 2 + S(3), S(24), S(24)); }
-    /// <summary>에피소드 그룹 줄 오른쪽 끝의 [캔버스] 버튼.</summary>
+    /// <summary>에피소드 그룹 줄 오른쪽 끝의 [플롯 보드] 버튼.</summary>
     /// <summary>분류 줄 오른쪽 끝의 [분류 문서 열기] 버튼(마우스를 올렸을 때만 보인다).</summary>
     private Rectangle FolderOpenRect(int i) => CanvasRect(i);
     private Bitmap? folderDocIcon;
@@ -1037,7 +1031,7 @@ internal sealed class NovelTreeView : Control
         Focus();
         int i = IndexAt(e.Y);
         // [순서 바꾸기]가 켜져 있으면 회차를 끌어 순서를 바꾸고, 꺼져 있으면 문서 칸으로 가져가 놓은 쪽(왼쪽 · 오른쪽)에 연다(창 스냅처럼).
-        bool canDrag = i >= 0 && (reorder ? rows[i].Kind == Kind.Episode : rows[i].Kind is Kind.Episode or Kind.Wiki or Kind.Group or Kind.Ref); // 그룹 줄을 끌어 놓으면 그 그룹의 캔버스가, 참고 자료 줄을 끌어 놓으면 그 자료가 놓은 칸에 열린다
+        bool canDrag = i >= 0 && (reorder ? rows[i].Kind == Kind.Episode : rows[i].Kind is Kind.Episode or Kind.Wiki or Kind.Group or Kind.Ref); // 그룹 줄을 끌어 놓으면 그 그룹의 플롯 보드가, 참고 자료 줄을 끌어 놓으면 그 자료가 놓은 칸에 열린다
         dragIndex = e.Button == MouseButtons.Left && canDrag ? i : -1;
         downAt = e.Location;
         dragging = false;
@@ -1130,7 +1124,7 @@ internal sealed class NovelTreeView : Control
                     else AddRefRequested?.Invoke();
                     break;
                 case Kind.Group when CanvasRect(i).Contains(e.Location):
-                    CanvasRequested?.Invoke(r.Text); // 이 그룹의 플롯 캔버스
+                    CanvasRequested?.Invoke(r.Text); // 이 그룹의 플롯 보드
                     break;
                 case Kind.Folder when FolderOpenRect(i).Contains(e.Location):
                     FolderOpenRequested?.Invoke(r.Text); // 이 분류의 쪽(하위 문서)
@@ -1258,7 +1252,7 @@ internal sealed class NovelTreeView : Control
                             bool open = !collapsed.Contains(r.Key);
                             TextRenderer.DrawText(g, open ? "" : "", chev, new Rectangle(rr.X + S(6), rr.Y, S(14), rr.Height), p.Dim, flags | TextFormatFlags.HorizontalCenter);
                             TextRenderer.DrawText(g, r.Text, Font, new Rectangle(rr.X + S(26), rr.Y, rr.Width - S(34) - S(28), rr.Height), p.Fore, flags);
-                            // 오른쪽 끝 [캔버스] 버튼: 이 그룹의 플롯 캔버스를 연다
+                            // 오른쪽 끝 [플롯 보드] 버튼: 이 그룹의 플롯 보드를 연다
                             var cr = CanvasRect(i);
                             if (hoverPlus == i) using (var hb = new SolidBrush(p.CardHover)) using (var hpath = LibraryPalette.Rounded(cr, S(6))) g.FillPath(hb, hpath);
                             if (canvasIcon == null || canvasIconColor != p.Dim || canvasIcon.Width != S(16)) { canvasIcon?.Dispose(); canvasIcon = PurpleIcons.Board(S(16), p.Dim); canvasIconColor = p.Dim; }
@@ -1634,7 +1628,7 @@ internal sealed class EpisodeList : Control
 
     // ───────── 마우스 ─────────
 
-    /// <summary>그룹 줄 오른쪽 끝의 [캔버스] 버튼 자리.</summary>
+    /// <summary>그룹 줄 오른쪽 끝의 [플롯 보드] 버튼 자리.</summary>
     private Rectangle GroupCanvasRect(int i)
     {
         int y = RowTop(i), h = RowHeight(rows[i]), pad = S(10);
@@ -1644,7 +1638,7 @@ internal sealed class EpisodeList : Control
     private int hoverCanvas = -1;
     private Bitmap? canvasIcon;
     private Color canvasIconColor;
-    /// <summary>그룹 줄의 [캔버스]를 눌렀다(그룹 이름).</summary>
+    /// <summary>그룹 줄의 [플롯 보드]를 눌렀다(그룹 이름).</summary>
     public event Action<string>? CanvasRequested;
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -1704,7 +1698,7 @@ internal sealed class EpisodeList : Control
         if (!dragging && at >= 0 && rows[at].Kind == RowKind.Group && GroupCanvasRect(at).Contains(e.Location))
         {
             dragRow = -1;
-            CanvasRequested?.Invoke(rows[at].Key); // 이 그룹의 플롯 캔버스
+            CanvasRequested?.Invoke(rows[at].Key); // 이 그룹의 플롯 보드
             return;
         }
         if (!dragging && at >= 0 && rows[at].Kind == RowKind.Group)
@@ -1800,7 +1794,7 @@ internal sealed class EpisodeList : Control
                 using var bookmark = new Font("Segoe MDL2 Assets", Font.SizeInPoints * 0.95f);
                 TextRenderer.DrawText(g, "", bookmark, new Rectangle(gr.X + S(26), gr.Y, S(22), gr.Height), soft, flags | TextFormatFlags.HorizontalCenter);
                 TextRenderer.DrawText(g, rows[i].Key, groupFont, new Rectangle(gr.X + S(56), gr.Y, Math.Max(0, gr.Width - S(64) - S(40)), gr.Height), p.Dim, flags | TextFormatFlags.EndEllipsis);
-                // 오른쪽 끝 [캔버스] 버튼: 이 그룹의 플롯 캔버스를 연다(파일 트리 그룹 줄과 같은 아이콘)
+                // 오른쪽 끝 [플롯 보드] 버튼: 이 그룹의 플롯 보드를 연다(파일 트리 그룹 줄과 같은 아이콘)
                 var cr = GroupCanvasRect(i);
                 if (hoverCanvas == i) using (var chp = LibraryPalette.Rounded(cr, S(6))) using (var chb = new SolidBrush(p.CardHover)) g.FillPath(chb, chp);
                 if (canvasIcon == null || canvasIconColor != p.Dim || canvasIcon.Width != S(18)) { canvasIcon?.Dispose(); canvasIcon = PurpleIcons.Board(S(18), p.Dim); canvasIconColor = p.Dim; }
@@ -2057,7 +2051,7 @@ internal sealed class NovelOverview : Panel
             source.Reload();
         };
         list.GroupChanged += (path, grp) => NovelStore.SetEpisodeGroup(path, grp); // 순서 관리로 다른 그룹에 놓았다
-        list.CanvasRequested += g => source.RequestCanvas(g); // 그룹 줄의 [캔버스] → 파일 트리와 같은 길로 연다
+        list.CanvasRequested += g => source.RequestCanvas(g); // 그룹 줄의 [플롯 보드] → 파일 트리와 같은 길로 연다
         list.SortHeaderClicked += OnHeaderSort;
         list.StatusClicked += CycleStatus;
         Controls.Add(list);

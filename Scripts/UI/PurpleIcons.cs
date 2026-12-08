@@ -65,7 +65,7 @@ internal static class PurpleIcons
         return bmp;
     }
 
-    /// <summary>캔버스: 왼쪽 위 · 오른쪽 아래 두 카드를 굽은 선으로 이은 모양(플롯 캔버스).</summary>
+    /// <summary>보드: 왼쪽 위 · 오른쪽 아래 두 카드를 굽은 선으로 이은 모양(플롯 보드).</summary>
     public static Bitmap Board(int size, Color color)
     {
         var bmp = Canvas(size, color, out var g, out var pen);

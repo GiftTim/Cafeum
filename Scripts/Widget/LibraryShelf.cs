@@ -11,7 +11,7 @@ internal static class LibraryShelf
     public const string FolderName = ".도서관";
 
     public static string RootOf(string vault) => Path.Combine(vault, FolderName);
-    private static string VaultOf(string novelDir) => Path.GetDirectoryName(novelDir.TrimEnd('\\', '/')) ?? novelDir;
+    public static string VaultOf(string novelDir) => Path.GetDirectoryName(novelDir.TrimEnd('\\', '/')) ?? novelDir;
 
     private static bool Usable(string path) =>
         NovelStore.ReferenceExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) && !Path.GetFileName(path).StartsWith('.');
