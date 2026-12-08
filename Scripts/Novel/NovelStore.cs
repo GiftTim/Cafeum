@@ -507,6 +507,7 @@ internal static class NovelStore
         SaveMeta(dir, meta);
 
         MoveFormatFile(dir, oldName, newName, sameFile);
+        AppShared.Library.Move(path, target); // 보기 설정(글꼴 · 배율 · 쪽 보기 · 읽던 자리)도 새 이름으로 — 안 옮기면 다시 열 때 기본 보기로 바뀐다
         return target;
     }
 
@@ -544,6 +545,7 @@ internal static class NovelStore
         meta.Order = meta.Order.Select(n => string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase) ? newName : n).ToList();
         SaveMeta(dir, meta);
         MoveFormatFile(dir, oldName, newName, string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase));
+        AppShared.Library.Move(oldPath, newPath); // 보기 설정도 새 이름으로
     }
 
     public static string RenameNovel(string novelDir, string newTitle)

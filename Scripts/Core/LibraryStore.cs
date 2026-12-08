@@ -103,6 +103,21 @@ public sealed class LibraryStore
         return rec;
     }
 
+    /// <summary>
+    /// 파일 이름이 바뀌었을 때: 옛 경로의 기록(읽던 위치 · 글꼴 · 배율 · 쪽 보기 등 보기 설정)을 새 경로로 옮긴다.
+    /// 안 옮기면 새 이름으로 다시 열 때 기록이 없어 기본 보기로 돌아간다. 새 경로에 이미 기록이 있으면 옛 기록으로 바꾼다.
+    /// </summary>
+    public void Move(string oldPath, string newPath)
+    {
+        if (Normalize(oldPath) is not { } from || Normalize(newPath) is not { } to) return;
+        if (string.Equals(from, to, StringComparison.Ordinal) || !books.TryGetValue(from, out var rec)) return;
+        books.Remove(from);
+        rec.Path = to;
+        books[to] = rec;
+        dirty = true;
+        SaveIfDirty();
+    }
+
     public void SavePosition(string path, int posA, int posB, double progress)
     {
         var rec = Find(path);
