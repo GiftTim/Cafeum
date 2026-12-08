@@ -171,7 +171,7 @@ internal sealed class NovelWorkspace : Panel
         Tree.PathAboutToChange += p => { renamedPanes.Clear(); renamedPanes.AddRange(CloseDocsUnder(p)); };
         Tree.EpisodeRenamed += (op, np) => { foreach (var pane in renamedPanes) pane.Open(np); renamedPanes.Clear(); RelinkBoards(op, np); };
 
-        treeFrame = new PaneFrame("", "파일 트리") { Dock = DockStyle.Fill };
+        treeFrame = new PaneFrame(Icons.FolderGlyph, "파일 트리") { Dock = DockStyle.Fill };
         treeFrame.Body.Controls.Add(Tree);
         treeFrame.ShowClose = false; // 파일 트리는 [×] 없이(아이콘 막대의 [파일 트리]로 여닫는다)
         treeGlyph = treeFrame.Glyph;
@@ -1023,6 +1023,8 @@ internal sealed class WorkspaceRail : Control
 /// <summary>칸 하나의 틀: 머리 줄(아이콘 · 이름 · [⋯] · [×]) + 몸통. 고른 칸은 이름 옆에 강조색 점.</summary>
 internal class PaneFrame : Panel
 {
+    /// <summary>머리 아이콘 자리에 글자 대신 위젯 모음 그림(Icons.Widget)을 그리라는 표시.</summary>
+    public const string WidgetGlyph = "[widget]";
     private readonly PaneHeader header;
     public Panel Body { get; }
     public event Action? CloseRequested;
@@ -1216,7 +1218,8 @@ internal class PaneFrame : Panel
             float k = 1f; // 이름 · 점 · 아이콘은 원래 크기(줄만 높다)
             using var icon = new Font(MainForm.IconFontName(), 9.5f * k);
             bool savedMark = Dot && DotStyle != 0; // 회차 글쓰기 창: 이름 옆 아이콘 자리를 저장 표시 동그라미가 채운다
-            if (!savedMark) TextRenderer.DrawText(g, Glyph, icon, new Rectangle(S(12), 0, (int)(S(18) * k), Height), p.Dim, flags | TextFormatFlags.HorizontalCenter);
+            if (!savedMark && Glyph == PaneFrame.WidgetGlyph) Icons.Widget(g, new Rectangle(S(12), 0, (int)(S(18) * k), Height), p.Dim, DeviceDpi / 96f * 0.72f); // 위젯 모음: 사이드 바와 같은 그림(네모 셋), 머리 글자 아이콘 크기에 맞춰 작게
+            else if (!savedMark) TextRenderer.DrawText(g, Glyph, icon, new Rectangle(S(12), 0, (int)(S(18) * k), Height), p.Dim, flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoClipping); // 자르지 않는다(폴더처럼 칸보다 넓은 아이콘이 세로로 잘려 보이지 않게)
             int tw = Math.Min(TextRenderer.MeasureText(Title, Font, Size.Empty, TextFormatFlags.NoPadding).Width, Width - S(100));
             TextRenderer.DrawText(g, Title, Font, new Rectangle(TitleX, 0, Math.Max(0, tw + 2), Height), p.Dim, flags);
             if (Dot && DotStyle == 0) using (var db = new SolidBrush(p.Accent)) { float dd = S(6) * k; g.FillEllipse(db, TitleX + tw + S(8), Height / 2f - dd / 2, dd, dd); }
@@ -1229,12 +1232,7 @@ internal class PaneFrame : Panel
                 using (var op = new Pen(Color.FromArgb(150, 148, 146), Math.Max(1.2f, DeviceDpi / 96f * 1.3f))) g.DrawEllipse(op, dx, dy, d, d);
                 g.SmoothingMode = prevSm;
             }
-            if (tall && (ShowMore || ShowClose))
-            {
-                float u = DeviceDpi / 96f * k;
-                using var cp = new Pen(p.Dim, Math.Max(1.2f, 1.3f * u)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round, LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
-                Shapes.Chevron(g, cp, TitleX + tw + S(28), Height / 2f, 3.2f * u, 1.8f * u, Arrow.Down);
-            }
+            // 이름 옆 ∨ 화살표는 그리지 않는다(이름을 누르면 [더보기] · [닫기] 메뉴가 뜨는 것은 그대로)
             foreach (var (r, glyph, h) in new[] { (CloseRect, "", 2), (MoreRect, "", 1), (BackRect, "", 3) })
             {
                 if (tall && h != 3) continue; // 문서 칸 머리에서는 [⋯] · [×]를 이름 메뉴로
@@ -1422,7 +1420,7 @@ internal sealed class DocPane : PaneFrame
         Body.Controls.Add(g);
         g.BringToFront();
         g.Open(WikiViewData.Build(owner.NovelPath ?? "", owner.Tree.WikiDocs), kind, key);
-        Glyph = kind == "category" ? WikiCategory.Find(key).Glyph : "";
+        Glyph = kind == "category" ? WikiCategory.Find(key).Glyph : Icons.FolderGlyph; // 분류: 사이드 바 [파일 트리]와 같은 폴더
         Title = g.TitleText;
         ShowMore = true;
         ShowBack = true;

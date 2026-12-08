@@ -65,6 +65,19 @@ internal static class Icons
         Box(1f, 1f);    // 오른쪽 아래 (오른쪽 위는 비워 둔다)
     }
 
+    /// <summary>폴더 글자 아이콘: 사이드 바 [파일 트리]와 같은 글자(가로로 긴 폴더).</summary>
+    public const string FolderGlyph = "";
+
+    /// <summary>
+    /// 폴더 아이콘을 rect 가운데에 그린다 — 사이드 바 [파일 트리]와 같은 모양. 글자 아이콘은 칸보다 넓어서
+    /// 잘리면 세로로 긴 네모처럼 보이므로 자르지 않고(NoClipping) 그린다. px는 아이콘 크기(화면 픽셀).
+    /// </summary>
+    public static void Folder(Graphics g, Rectangle rect, Color c, float px)
+    {
+        using var f = new Font(MainForm.IconFontName(), px, GraphicsUnit.Pixel);
+        TextRenderer.DrawText(g, FolderGlyph, f, rect, c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoClipping | TextFormatFlags.NoPrefix);
+    }
+
     /// <summary>메모 아이콘: 얇은 선의 네모 안에 + (눌러서 새 메모를 만든다).</summary>
     public static void Memo(Graphics g, Rectangle r, Color c, float u)
     {

@@ -23,8 +23,7 @@ internal sealed class WidgetOverlayForm : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Font = new Font(NovelStore.UiFontFamily, 10f);
-        Frame = new PaneFrame("", "위젯 모음") { Dock = DockStyle.Fill };
-        Frame.Glyph = WorkspaceRail.Catalog.First(c => c.Key == "widget").Glyph;
+        Frame = new PaneFrame(PaneFrame.WidgetGlyph, "위젯 모음") { Dock = DockStyle.Fill };
         Frame.Body.Controls.Add(panel);
         panel.Visible = true;
         Frame.CloseRequested += () => CloseClicked?.Invoke();

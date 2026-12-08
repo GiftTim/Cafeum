@@ -924,7 +924,7 @@ internal sealed class WikiList : Control
                     if (i == hover) { using var hp = LibraryPalette.Rounded(fr, S(8)); using var hb = new SolidBrush(OnMain ? Themes.Blend(p.Main, p.Fore, 0.05f) : p.CardHover); g.FillPath(hb, hp); }
                     bool shut = collapsed.Contains(folder);
                     TextRenderer.DrawText(g, shut ? "" : "", iconFont, new Rectangle(fr.X + S(6), fr.Y, S(18), fr.Height), p.Dim, flags);
-                    TextRenderer.DrawText(g, "", iconFont, new Rectangle(fr.X + S(28), fr.Y, S(22), fr.Height), p.Accent, flags);
+                    Icons.Folder(g, new Rectangle(fr.X + S(28), fr.Y, S(22), fr.Height), p.Dim, S(16)); // 분류 폴더(사이드 바 [파일 트리]와 같은 아이콘)
                     int nw = Math.Min(TextRenderer.MeasureText(folder, bold, Size.Empty, TextFormatFlags.NoPadding).Width, fr.Right - fr.X - S(120));
                     TextRenderer.DrawText(g, folder, bold, new Rectangle(fr.X + S(54), fr.Y, nw + S(4), fr.Height), p.Fore, flags);
                     TextRenderer.DrawText(g, count.ToString(), small, new Rectangle(fr.X + S(54) + nw + S(10), fr.Y, S(40), fr.Height), Themes.Blend(Surface, p.Dim, 0.6f), flags);

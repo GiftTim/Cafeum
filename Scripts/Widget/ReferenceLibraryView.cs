@@ -801,7 +801,7 @@ internal sealed class ReferenceLibraryView : Control
                 float u2 = DeviceDpi / 96f;
                 using (var cp = new Pen(p.Dim, Math.Max(1.4f, 1.5f * u2)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                     Shapes.Chevron(g, cp, c.Star + S(WStar) / 2f, r.Y + r.Height / 2f, 3.5f * u2, 2f * u2, expanded.Contains(it.Path) ? Arrow.Down : Arrow.Right);
-                TextRenderer.DrawText(g, "", icon, new Rectangle(tx, r.Y, S(22), r.Height), p.Accent, F | TextFormatFlags.HorizontalCenter);
+                Icons.Folder(g, new Rectangle(tx, r.Y, S(22), r.Height), p.Dim, S(16)); // 목록 폴더(사이드 바 [파일 트리]와 같은 아이콘)
                 TextRenderer.DrawText(g, it.Name, bold, new Rectangle(tx + S(30), r.Y, Math.Max(10, c.TitleW - S(30)), r.Height), p.Fore, F);
                 if (c.Holder >= 0) DrawHolder(g, it, c, r, small); // 목록은 모두 도서관 소속
                 if (c.Kind >= 0) TextRenderer.DrawText(g, "목록", small, new Rectangle(c.Kind, r.Y, S(WKind), r.Height), p.Dim, F | TextFormatFlags.HorizontalCenter);

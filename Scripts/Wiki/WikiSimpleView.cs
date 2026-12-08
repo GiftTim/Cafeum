@@ -166,7 +166,7 @@ internal sealed class WikiSimpleView : WikiViewBase
             var h = hits[i];
             if (h.Folder)
             {
-                TextRenderer.DrawText(g, "", icon, new Rectangle(h.R.X, h.R.Y, S(20), h.R.Height), (i == hover ? p.Accent : p.Dim), Flags | TextFormatFlags.HorizontalCenter);
+                Icons.Folder(g, new Rectangle(h.R.X, h.R.Y, S(20), h.R.Height), i == hover ? p.Accent : p.Dim, S(16)); // 분류 폴더(사이드 바 [파일 트리]와 같은 아이콘)
                 TextRenderer.DrawText(g, h.Text, small, new Rectangle(h.R.X + S(24), h.R.Y, h.R.Width - S(24), h.R.Height), (i == hover ? p.Accent : p.Dim), Flags);
             }
             else

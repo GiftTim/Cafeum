@@ -362,7 +362,8 @@ internal sealed class WikiGroupPage : Control
         if (draw)
         {
             Shapes.FillRounded(g, new Rectangle(left, y, box, box), S(14), chip);
-            Txt(g, kind == "category" ? cat.Glyph : "\uE8B7", iconBig, new Rectangle(left, y, box, box), dim, F | TextFormatFlags.HorizontalCenter);
+            if (kind == "category") Txt(g, cat.Glyph, iconBig, new Rectangle(left, y, box, box), dim, F | TextFormatFlags.HorizontalCenter);
+            else Icons.Folder(g, new Rectangle(left, y, box, box), dim, S(40)); // 분류: 폴더(사이드 바 [파일 트리]와 같은 아이콘)
             int hw = TextRenderer.MeasureText(head, big, Size.Empty, TextFormatFlags.NoPadding).Width;
             var tr = new Rectangle(left + box + S(24), y, right - left - box - S(24), box);
             Txt(g, head, big, tr, dim, F);
@@ -483,7 +484,8 @@ internal sealed class WikiGroupPage : Control
                         if (hover == idx) Shapes.FillRounded(g, r, S(8), chip);
                         int av = S(30);
                         using (var b = new SolidBrush(Themes.Blend(main, fore, 0.12f))) g.FillEllipse(b, gx + S(4), gy + (S(40) - av) / 2, av, av);
-                        Txt(g, it.DocPath != null ? it.Cat.Glyph : "\uE8B7", itemIcon, new Rectangle(gx + S(4), gy, av, S(40)), dim, F | TextFormatFlags.HorizontalCenter);
+                        if (it.DocPath != null) Txt(g, it.Cat.Glyph, itemIcon, new Rectangle(gx + S(4), gy, av, S(40)), dim, F | TextFormatFlags.HorizontalCenter);
+                        else Icons.Folder(g, new Rectangle(gx + S(4), gy, av, S(40)), dim, S(16)); // 분류 폴더(사이드 바 [파일 트리]와 같은 아이콘)
                         Txt(g, it.Label, Font, new Rectangle(gx + S(46), gy, cw - S(52), S(40)), fore, F);
                     }
                     string? dp = it.DocPath, cn = it.ClassName;

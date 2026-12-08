@@ -1275,7 +1275,7 @@ internal sealed class NovelTreeView : Control
                             bool open = !collapsed.Contains(r.Key);
                             int x0 = rr.X + S(24) + r.Index * S(18);
                             TextRenderer.DrawText(g, open ? "\uE70D" : "\uE76C", chev, new Rectangle(x0, rr.Y, S(14), rr.Height), p.Dim, flags | TextFormatFlags.HorizontalCenter);
-                            TextRenderer.DrawText(g, "\uE8B7", icon, new Rectangle(x0 + S(18), rr.Y, S(18), rr.Height), p.Accent, flags | TextFormatFlags.HorizontalCenter);
+                            Icons.Folder(g, new Rectangle(x0 + S(18), rr.Y, S(18), rr.Height), p.Dim, S(16)); // 분류 폴더(사이드 바 [파일 트리]와 같은 아이콘)
                             bool showOpen = hover == i && !dragging; // 마우스를 올리면 개수 자리에 [분류 문서 열기]
                             string fc = r.Count.ToString();
                             int fcw = showOpen ? S(36) : TextRenderer.MeasureText(fc, small, Size.Empty, TextFormatFlags.NoPadding).Width;

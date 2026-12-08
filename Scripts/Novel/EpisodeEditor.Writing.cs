@@ -348,10 +348,7 @@ internal sealed partial class EpisodeEditor
         MenuGuard.Attach(m);
         bool writable = !editor.ReadOnly;
         m.Items.Add(new ToolStripMenuItem("저장", null, (_, _) => { FlushAutoSave(); ShowToast("저장했어요", 1000); }) { ShortcutKeyDisplayString = "Ctrl+S", Enabled = writable });
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(new ToolStripMenuItem("실행 취소", null, (_, _) => editor.Undo()) { ShortcutKeyDisplayString = "Ctrl+Z", Enabled = writable && editor.CanUndo });
-        m.Items.Add(new ToolStripMenuItem("다시 실행", null, (_, _) => editor.Redo()) { ShortcutKeyDisplayString = "Ctrl+Y", Enabled = writable && editor.CanRedo });
-        m.Items.Add(new ToolStripSeparator());
+        m.Items.Add(new ToolStripSeparator()); // 실행 취소 · 다시 실행은 메뉴에 두지 않는다(Ctrl+Z · Ctrl+Y로)
 
         var fmt = new ToolStripMenuItem("글자 서식") { Enabled = writable };
         void Style(string text, FontStyle s, string keys) =>
