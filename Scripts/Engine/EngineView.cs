@@ -307,7 +307,9 @@ internal sealed partial class EngineView : Control
                 var lay = Doc.Para(g0.Para);
                 float yTop = Doc.Lines[i].Y, yBot = Doc.Lines[j].Y + Doc.Lines[j].Height;
                 float originY = o.Y + yTop - lay.Lines[g0.Line].Top;
-                var clip = new RawRectF(o.X, o.Y + yTop, o.X + Doc.PageW, o.Y + yBot);
+                // 자르기는 문단이 쪽에 걸친 쪽 끝에서만: 줄 간격이 좁으면(예: 100%) 글자가 줄 높이보다 커서, 줄 상자대로 자르면 글자 위 · 아래가 잘려 보인다
+                bool paraStartsHere = g0.Line == 0, paraEndsHere = Doc.Lines[j].Line >= lay.Lines.Length - 1;
+                var clip = new RawRectF(o.X, paraStartsHere ? o.Y : o.Y + yTop, o.X + Doc.PageW, paraEndsHere ? o.Y + Doc.PageH : o.Y + yBot);
                 foreach (var (cs, cl, col) in lay.ColorRuns)
                 {
                     if (!colorBrushes.TryGetValue(col, out var cbr)) colorBrushes[col] = cbr = target.CreateSolidColorBrush(ToC4(Color.FromArgb(col)));
