@@ -14,7 +14,7 @@ internal sealed partial class EngineView : IEpisodeSurface
     private int DipToPx(float dip) => (int)Math.Round(dip * Math.Max(1, DeviceDpi) / 96f);
 
     Control IEpisodeSurface.AsControl => this;
-    public Rectangle ViewportClient => new(0, 0, ViewW, ViewH);
+    public Rectangle ViewportClient => new(0, 0, ViewW, ViewH); // 세로 스크롤 막대 자리는 늘 빠져 있다(막대가 보이든 말든 같은 폭)
 
     public void Relayout(bool typing = false) { FlushLayout(); UpdateScroll(); PlaceHeader(); Invalidate(); }
 

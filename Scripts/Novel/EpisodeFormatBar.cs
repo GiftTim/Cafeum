@@ -71,7 +71,7 @@ internal sealed class EpisodeFormatBar : ToolStrip
         Dock = DockStyle.Top;
         ShowItemToolTips = true;
         Visible = false;
-        Padding = new Padding(LogicalToDeviceUnits(28), 3, LogicalToDeviceUnits(10), 3); // 왼쪽 벽에서 조금 띄운다
+        Padding = basePad = new Padding(LogicalToDeviceUnits(28), 3, LogicalToDeviceUnits(10), 3); // 왼쪽 벽에서 조금 띄운다(정렬이 가운데 · 오른쪽이면 OnLayout이 왼쪽 여백을 더 늘린다)
 
         foreach (var f in FontFamily.Families.Select(x => x.Name).OrderBy(n => n, StringComparer.CurrentCulture)) fontBox.Items.Add(f);
         foreach (int s in new[] { 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48 }) sizeBox.Items.Add(s + " pt");
@@ -79,9 +79,10 @@ internal sealed class EpisodeFormatBar : ToolStrip
         fontBox.ToolTipText = "글꼴"; sizeBox.ToolTipText = "글자 크기(pt)"; lineBox.ToolTipText = "줄 간격(글자 크기 대비 %)";
 
         fontBox.SelectedIndexChanged += (_, _) => { if (!syncing && fontBox.SelectedItem is string n) FontChosen?.Invoke(n); };
-        sizeBox.SelectedIndexChanged += (_, _) => { if (!syncing && TryNum(sizeBox.Text, out int v)) SizeChosen?.Invoke(v); };
+        // 목록에서 고를 때는 Text가 아직 옛 값이라 고른 항목(SelectedItem)으로 읽는다(글꼴 칸처럼)
+        sizeBox.SelectedIndexChanged += (_, _) => { if (!syncing && TryNum(sizeBox.SelectedItem as string ?? sizeBox.Text, out int v)) SizeChosen?.Invoke(v); };
         sizeBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && TryNum(sizeBox.Text, out int v)) { e.SuppressKeyPress = true; SizeChosen?.Invoke(Math.Clamp(v, 8, 48)); } };
-        lineBox.SelectedIndexChanged += (_, _) => { if (!syncing && TryNum(lineBox.Text, out int v)) LineChosen?.Invoke(v); };
+        lineBox.SelectedIndexChanged += (_, _) => { if (!syncing && TryNum(lineBox.SelectedItem as string ?? lineBox.Text, out int v)) LineChosen?.Invoke(v); };
         lineBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && TryNum(lineBox.Text, out int v)) { e.SuppressKeyPress = true; LineChosen?.Invoke(Math.Clamp(v, 100, 300)); } };
 
         Setup(bold, "B", "진하게 (Ctrl+B)", FontStyle.Bold, () => StyleToggled?.Invoke(FontStyle.Bold));
@@ -106,7 +107,7 @@ internal sealed class EpisodeFormatBar : ToolStrip
     /// <summary>"10 pt" · "160 %" · "12"처럼 앞쪽의 숫자를 읽는다.</summary>
     private static bool TryNum(string text, out int v)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^s*(d+)");
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^\s*(\d+)");
         v = m.Success ? int.Parse(m.Groups[1].Value) : 0;
         return m.Success;
     }
@@ -139,7 +140,35 @@ internal sealed class EpisodeFormatBar : ToolStrip
         }
         if (last is ToolStripSeparator) Items.Remove(last); // 맨 끝 구분선
         MakeAlignIcons();
+        barAlign = s.EpisodeBarAlign is "center" or "right" ? s.EpisodeBarAlign : "left";
+        PerformLayout();
     }
+
+    // ── 줄 안에서 항목들을 모을 자리(설정의 [정렬]: 왼쪽 · 가운데 · 오른쪽). ToolStrip에는 가운데 · 오른쪽 모으기가 없어서 왼쪽 여백을 늘려 민다 ──
+    private string barAlign = "left";
+    private Padding basePad;
+    private bool aligning;
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        if (!aligning)
+        {
+            aligning = true;
+            try
+            {
+                // 항목 폭의 합(넘쳐서 숨은 항목도 센다 — 놓인 자리로 재면 넘친 항목이 빠져 여백이 커지는 되먹임이 생긴다)
+                int used = Items.Cast<ToolStripItem>().Where(i => i.Available || i.Placement == ToolStripItemPlacement.Overflow).Sum(i => i.Width + i.Margin.Horizontal);
+                int free = Math.Max(0, ClientSize.Width - basePad.Horizontal - used);
+                int push = barAlign == "center" ? free / 2 : barAlign == "right" ? free : 0; // 넘치면(free = 0) 왼쪽부터
+                var want = new Padding(basePad.Left + push, basePad.Top, basePad.Right, basePad.Bottom);
+                if (Padding != want) Padding = want;
+            }
+            finally { aligning = false; }
+        }
+        base.OnLayout(e);
+    }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); PerformLayout(); }
 
     private void ShowColorMenu()
     {
@@ -162,7 +191,7 @@ internal sealed class EpisodeFormatBar : ToolStrip
     /// <summary>화면 배율에 맞춰 칸 너비를 정한다(DPI가 정해진 뒤에 불러야 한다).</summary>
     public void FitSizes()
     {
-        Padding = new Padding(LogicalToDeviceUnits(28), 3, LogicalToDeviceUnits(10), 3);
+        Padding = basePad = new Padding(LogicalToDeviceUnits(28), 3, LogicalToDeviceUnits(10), 3);
         fontBox.Size = new Size(LogicalToDeviceUnits(150), fontBox.Height);
         sizeBox.Size = new Size(LogicalToDeviceUnits(72), sizeBox.Height);
         lineBox.Size = new Size(LogicalToDeviceUnits(72), lineBox.Height);
@@ -175,7 +204,25 @@ internal sealed class EpisodeFormatBar : ToolStrip
         fontBox.BackColor = sizeBox.BackColor = lineBox.BackColor = Themes.Blend(back, Color.White, back.GetBrightness() < 0.4f ? 0.08f : 0.8f);
         fontBox.ForeColor = sizeBox.ForeColor = lineBox.ForeColor = fore;
         foreach (var b in new[] { bold, italic, underline, strike }) b.ForeColor = fore;
+        boxLine = Themes.Blend(back, fore, 0.28f);
         MakeAlignIcons();
+        Invalidate();
+    }
+
+    private Color boxLine = Color.FromArgb(200, 200, 200);
+
+    /// <summary>글꼴 · 글자 크기 · 줄 간격 칸에 얇은 테두리를 두른다(서식줄의 콤보 상자는 테두리 없이 그려져 칸이 잘 안 보인다).</summary>
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using var pen = new Pen(boxLine);
+        foreach (var box in new[] { fontBox, sizeBox, lineBox })
+        {
+            if (!box.Visible || box.Placement != ToolStripItemPlacement.Main) continue;
+            var r = box.ComboBox.Bounds; // 칸(콤보 상자 컨트롤)이 덮는 자리의 바로 바깥에 그린다
+            r.Inflate(1, 1);
+            e.Graphics.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+        }
     }
 
     /// <summary>지금 값들을 칸에 보인다(이벤트는 일으키지 않는다).</summary>

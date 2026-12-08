@@ -245,6 +245,8 @@ public sealed class AppSettings
     public List<string> EpisodeBarHidden { get; set; } = new();
     /// <summary>서식줄 [글자색] 단추가 보여 주는 색 목록("#RRGGBB"). 비어 있으면 처음 색들.</summary>
     public List<string> EpisodeBarColors { get; set; } = new();
+    /// <summary>서식줄 항목들을 줄의 어디에 모을지: "left" · "center" · "right".</summary>
+    public string EpisodeBarAlign { get; set; } = "left";
 
     /// <summary>볼트(폴더 경로)별 북마크한 파일들.</summary>
     public Dictionary<string, List<string>> Bookmarks { get; set; } = new();

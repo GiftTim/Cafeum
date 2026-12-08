@@ -107,7 +107,8 @@ internal sealed partial class EngineView : Control
     private float GridW => cols * Doc.PageW + (cols - 1) * ColGap;
     private float WorldW => GridW + 2 * Pad;
     private float WorldH => Pad * 2 + HeaderBlockH + Row0H + Math.Max(0, Rows - 1) * (Doc.PageH + Gap);
-    private int ViewW => Math.Max(10, Width - (vbar.Visible ? vbar.Width : 0));
+    // 세로 스크롤 막대 자리는 늘 비워 둔다: 막대가 생기고 없어져도 보이는 폭 · 쪽 자리 · 배율이 흔들리지 않게(막대는 쓸 일이 있을 때만 그 자리에 나타난다)
+    private int ViewW => Math.Max(10, Width - vbar.Width);
     private int ViewH => Math.Max(10, Height - (hbar.Visible ? hbar.Height : 0));
 
     private float GridX0 => ViewW / Scale > WorldW ? (ViewW / Scale - GridW) / 2f : Pad;
@@ -161,7 +162,7 @@ internal sealed partial class EngineView : Control
         bool needV = false, needH = false;
         for (int pass = 0; pass < 3; pass++)
         {
-            int vw = Width - (needV ? vbar.Width : 0), vh = Height - (needH ? hbar.Height : 0);
+            int vw = Width - vbar.Width, vh = Height - (needH ? hbar.Height : 0); // 세로 막대 자리는 늘 뺀다(ViewW와 같게)
             bool nh = WorldW * scale > vw, nv = WorldH * scale > vh;
             if (nh == needH && nv == needV) break;
             needH = nh; needV = nv;

@@ -2,7 +2,7 @@ namespace Cafeum;
 
 /// <summary>
 /// 서식줄 설정(위젯 모음 > 서식줄 추가의 톱니바퀴): 설정창의 [txt 서식창]과 같은 "항목 순서 · 켜고 끄기"(▲ ▼ · 구분선 추가 · 삭제)와,
-/// 서식줄의 [글자색] 단추가 보여 주는 색 목록(색 추가 · 빼기)을 고친다. 확인을 누르면 저장하고 열려 있는 서식줄에 바로 반영한다.
+/// 서식줄의 [글자색] 단추가 보여 주는 색 목록(색 추가 · 빼기), 서식줄 정렬(왼쪽 · 가운데 · 오른쪽)을 고친다. 확인을 누르면 저장하고 열려 있는 서식줄에 바로 반영한다.
 /// </summary>
 internal sealed class EpisodeFormatBarSettingsDialog : Form
 {
@@ -13,6 +13,7 @@ internal sealed class EpisodeFormatBarSettingsDialog : Form
     private readonly HashSet<string> hidden;
     private readonly List<string> colors;
     private bool filling;
+    private readonly RadioButton alignLeft = new() { Text = "왼쪽" }, alignCenter = new() { Text = "가운데" }, alignRight = new() { Text = "오른쪽" };
 
     private int D(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
 
@@ -30,7 +31,7 @@ internal sealed class EpisodeFormatBarSettingsDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleMode = AutoScaleMode.None;
         Font = new Font(NovelStore.UiFontFamily, 10f);
-        ClientSize = new Size(D(700), D(570));
+        ClientSize = new Size(D(700), D(620));
 
         // 왼쪽: 항목 순서 · 켜고 끄기
         var h1 = new Label { Text = "항목 순서 · 켜고 끄기", Font = new Font(Font, FontStyle.Bold), AutoSize = false };
@@ -54,9 +55,15 @@ internal sealed class EpisodeFormatBarSettingsDialog : Form
         hint2.SetBounds(D(370), D(458), D(310), D(56));
 
         var ok = new Button { Text = "확인", DialogResult = DialogResult.OK }; var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel };
-        ok.SetBounds(D(486), D(522), D(90), D(34)); cancel.SetBounds(D(588), D(522), D(90), D(34));
+        // 아래: 서식줄 정렬(항목들을 줄의 왼쪽 · 가운데 · 오른쪽에 모은다)
+        var h3 = new Label { Text = "서식줄 정렬", Font = new Font(Font, FontStyle.Bold), AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+        h3.SetBounds(D(20), D(520), D(110), D(30));
+        alignLeft.SetBounds(D(134), D(520), D(80), D(30)); alignCenter.SetBounds(D(218), D(520), D(90), D(30)); alignRight.SetBounds(D(312), D(520), D(90), D(30));
+        (s.EpisodeBarAlign == "center" ? alignCenter : s.EpisodeBarAlign == "right" ? alignRight : alignLeft).Checked = true;
+
+        ok.SetBounds(D(486), D(572), D(90), D(34)); cancel.SetBounds(D(588), D(572), D(90), D(34));
         AcceptButton = ok; CancelButton = cancel;
-        Controls.AddRange(new Control[] { h1, itemList, up, down, addSep, delSep, reset, hint1, h2, colorList, addColor, delColor, resetColor, hint2, ok, cancel });
+        Controls.AddRange(new Control[] { h1, itemList, up, down, addSep, delSep, reset, hint1, h2, colorList, addColor, delColor, resetColor, hint2, h3, alignLeft, alignCenter, alignRight, ok, cancel });
 
         FillItems(); FillColors();
 
@@ -145,6 +152,7 @@ internal sealed class EpisodeFormatBarSettingsDialog : Form
         settings.EpisodeBarOrder = order.SequenceEqual(EpisodeFormatBar.DefaultOrder) ? new List<string>() : order.ToList();
         settings.EpisodeBarHidden = hidden.ToList();
         settings.EpisodeBarColors = colors.SequenceEqual(EpisodeFormatBar.DefaultColors) ? new List<string>() : colors.ToList();
+        settings.EpisodeBarAlign = alignCenter.Checked ? "center" : alignRight.Checked ? "right" : "left";
         settings.Save();
         AppShared.NotifySettingsChanged(SettingKind.Toolbar); // 열려 있는 서식줄이 바로 다시 짜진다
     }

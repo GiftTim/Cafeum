@@ -51,6 +51,14 @@ internal sealed partial class EpisodeEditor
             font.DropDownItems.Add(new ToolStripMenuItem(n, null, (_, _) => ChangeFontLook(r => r.LookFont = n)) { Checked = string.Equals(EffFont, n, StringComparison.CurrentCultureIgnoreCase) });
         }
 
+        // 줄 간격(글자 크기 대비 %): 서식줄의 줄 간격 칸과 같은 값들
+        var line = new ToolStripMenuItem("줄 간격");
+        foreach (int l in new[] { 100, 120, 130, 150, 160, 170, 180, 200, 250, 300 })
+        {
+            int v = l;
+            line.DropDownItems.Add(new ToolStripMenuItem(v + " %", null, (_, _) => SetLook(r => { r.LookLine = v; if (r.Para is { LineMode: 0 } pf) pf.LinePercent = v; })) { Checked = EffLine == v });
+        }
+
         var fmt = new ToolStripMenuItem("글자 서식");
         void Style(string text, FontStyle s, string keys) =>
             fmt.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) => { editor.ToggleStyle(s); MarkFormatDirty(); editor.Focus(); SyncFormatBar(); }) { ShortcutKeyDisplayString = keys, Checked = editor.HasStyle(s) });
@@ -68,7 +76,7 @@ internal sealed partial class EpisodeEditor
 
         return new ToolStripItem[]
         {
-            size, font, fmt, align, new ToolStripSeparator(),
+            size, font, line, fmt, align, new ToolStripSeparator(),
             new ToolStripMenuItem("문단 서식…", null, (_, _) => BeginInvoke(ShowParagraphDialog)),
             new ToolStripMenuItem("편집 용지…", null, (_, _) => BeginInvoke(OpenPaperSetup)),
         };
