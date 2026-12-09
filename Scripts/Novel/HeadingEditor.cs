@@ -191,6 +191,7 @@ internal sealed class HeadingEditor : RichTextBox
     private void NormalizeParagraphs()
     {
         if (busy || !IsHandleCreated || Tom is not { } doc) return;
+        bool changed = false; // 어긋난 줄을 실제로 고쳤을 때만 다시 그린다(글자마다 전체를 다시 그리면 깜빡인다)
         try
         {
             int off = 0;
@@ -204,15 +205,15 @@ internal sealed class HeadingEditor : RichTextBox
                     dynamic para = doc.Range(off, off).Para;
                     float cur = (float)para.LeftIndent;
                     bool badIndent = level == 0 ? cur > 2f : Math.Abs(cur - want) > want * 0.4f;
-                    if (badIndent) para.SetIndents(0f, want, -9999999f);
-                    if (Math.Abs((float)para.SpaceBefore - before) > 0.5f) para.SpaceBefore = before;
-                    if (Math.Abs((float)para.SpaceAfter - after) > 0.5f) para.SpaceAfter = after;
+                    if (badIndent) { para.SetIndents(0f, want, -9999999f); changed = true; }
+                    if (Math.Abs((float)para.SpaceBefore - before) > 0.5f) { para.SpaceBefore = before; changed = true; }
+                    if (Math.Abs((float)para.SpaceAfter - after) > 0.5f) { para.SpaceAfter = after; changed = true; }
                 }
                 off += line.Length + 1;
             }
         }
         catch (Exception ex) { LogTomFailOnce("제목 줄의 들여쓰기 · 여백을 맞추지 못했어요", ex); }
-        Invalidate();
+        if (changed) Invalidate();
     }
 
     // ───────── 글 칸 폭(가운데 정렬) · 번호 그리기 ─────────
@@ -265,7 +266,7 @@ internal sealed class HeadingEditor : RichTextBox
     {
         if (recomputeQueued || !IsHandleCreated) return;
         recomputeQueued = true;
-        BeginInvoke(() => { recomputeQueued = false; if (!busy && !inPaintRecalc) { RecomputeHeads(); Invalidate(); } });
+        BeginInvoke(() => { recomputeQueued = false; if (!busy && !inPaintRecalc) RecomputeHeads(); }); // RecomputeHeads가 번호 자리(왼쪽 여백)만 다시 그린다 — 전체를 다시 그리면 글 칸 전체가 깜빡인다
     }
 
     /// <summary>커서가 든 문단의 위 · 아래 여백(제목은 밑줄이 들어갈 만큼 띄운다, 보통 글은 0).</summary>
