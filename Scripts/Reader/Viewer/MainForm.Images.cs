@@ -461,15 +461,20 @@ public partial class MainForm
     private void ToggleSlideshow()
     {
         if (slideshowTimer != null) { StopSlideshow(); return; }
-        if (!imageMode || imagePages.Count == 0) return;
+        if (imageMode ? imagePages.Count == 0 : !TextSlideAvailable) { if (!imageMode) ShowToast("지금은 슬라이드쇼를 쓸 수 없어요(쓰기 화면 · 고치는 중인 epub에서는 안 돼요)"); return; }
 
-        slideshowIntervalSeconds = Math.Clamp(settings.SlideshowSeconds, 1, 120);
+        // 만화는 장마다(짧게), 소설은 쪽마다(길게) — 간격을 따로 기억한다
+        slideshowIntervalSeconds = imageMode ? Math.Clamp(settings.SlideshowSeconds, 1, 120) : Math.Clamp(settings.TextSlideSeconds, 1, 600);
         slideshowTimer = new System.Windows.Forms.Timer { Interval = slideshowIntervalSeconds * 1000 };
         slideshowTimer.Tick += (_, _) => SlideshowTick();
         slideshowTimer.Start();
         UpdateAutoPlayMenu();
         statusLabel.Text = $"슬라이드쇼 시작 ({slideshowIntervalSeconds}초 간격)";
+        if (!imageMode) ShowToast($"슬라이드쇼 시작 ({slideshowIntervalSeconds}초마다 다음 쪽)");
     }
+
+    /// <summary>소설 슬라이드쇼를 돌릴 수 있는가: txt(고칠 수 있는 상태여도 화면만 넘긴다) · epub(고치는 중이 아닐 때).</summary>
+    private bool TextSlideAvailable => epubMode ? !epubEditable : editorHost.Visible && !WriterLayout && mainEditor.TextLength > 0; // 쓰기 화면(글 칸을 길게 세워 바깥에서 스크롤)은 넘길 수 없다
 
     private void StopSlideshow()
     {
@@ -482,9 +487,26 @@ public partial class MainForm
 
     private void SlideshowTick()
     {
-        if (!imageMode || imagePages.Count == 0) { StopSlideshow(); return; }
+        if (!imageMode) { TextSlideTick(); return; }
+        if (imagePages.Count == 0) { StopSlideshow(); return; }
         if (imageIndex >= imagePages.Count - 1) { HandleBookEdge(forward: true); return; }
         ChangeImage(1);
+    }
+
+    /// <summary>소설 슬라이드쇼 한 번: 다음 쪽(스크롤 방식이면 한 화면)으로. txt가 끝에 닿으면 멈춘다.</summary>
+    private void TextSlideTick()
+    {
+        if (!TextSlideAvailable) { StopSlideshow(); return; }
+        if (!epubMode && pageMode && mainEditor.ReadOnly && currentPageEnd >= fullText.Length) { StopSlideshow(); ShowToast("마지막 쪽이라 슬라이드쇼를 멈췄어요"); return; }
+        if (!epubMode && (!pageMode || !mainEditor.ReadOnly)) // 스크롤 방식 · 고칠 수 있는 txt: 한 화면씩
+        {
+            int before = mainEditor.GetCharIndexFromPosition(new Point(1, 1));
+            TurnPage(1);
+            if (mainEditor.GetCharIndexFromPosition(new Point(1, 1)) == before) { StopSlideshow(); ShowToast("끝까지 내려가서 슬라이드쇼를 멈췄어요"); }
+            return;
+        }
+        if (epubMode) TurnPage(1); // epub: 쪽 방식이면 한 쪽, 스크롤 방식이면 한 화면
+        else ChangePage(1);     // txt 쪽 방식: 다음 쪽
     }
 
     private void SetSlideshowInterval(int seconds)
@@ -493,7 +515,15 @@ public partial class MainForm
         settings.SlideshowSeconds = seconds;
         settings.Save();
         foreach (var item in slideshowIntervalMenuItems) item.Checked = item.Text == $"{seconds}초마다";
-        if (slideshowTimer != null) slideshowTimer.Interval = seconds * 1000;
+        if (slideshowTimer != null && imageMode) slideshowTimer.Interval = seconds * 1000;
+    }
+
+    /// <summary>소설 슬라이드쇼의 넘김 간격을 바꾼다(돌고 있으면 바로 적용).</summary>
+    private void SetTextSlideInterval(int seconds)
+    {
+        settings.TextSlideSeconds = seconds;
+        settings.Save();
+        if (slideshowTimer != null && !imageMode) { slideshowIntervalSeconds = seconds; slideshowTimer.Interval = seconds * 1000; }
     }
 
     // ───────────────────────── 마지막 페이지에서 ─────────────────────────

@@ -13,10 +13,13 @@ public partial class MainForm
 {
     // ───────────────────────── 낭독(TTS) ─────────────────────────
 
-    /// <summary>F5·"자동 재생 > 시작/정지". 만화는 슬라이드쇼를, 그 밖(소설)은 낭독을 켜고 끈다.</summary>
+    /// <summary>F5·"자동 재생 > 시작/정지". 만화는 슬라이드쇼를, 소설은 자동 재생 창에서 고른 방식(낭독 또는 슬라이드쇼)을 켜고 끈다.</summary>
     private void ToggleAutoPlay()
     {
         if (imageMode) ToggleSlideshow();
+        else if (slideshowTimer != null) StopSlideshow(); // 소설 슬라이드쇼 중이면 끈다(방식을 바꿨어도)
+        else if (ttsActive) StopTts(announce: true);
+        else if (settings.TextAutoMode == "slide") ToggleSlideshow();
         else ToggleTts();
     }
 

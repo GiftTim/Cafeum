@@ -111,7 +111,7 @@ internal sealed partial class EngineView
         }
         undo.RemoveAt(undo.Count - 1);
         redo.Add(e);
-        AfterRestore(e.CaretBefore);
+        AfterRestore(e.FormatOnly ? e.CaretBefore : e.At + e.Old.Length); // 되돌린 글의 끝에 커서(기억해 둔 커서는 다른 곳을 눌러 쓴 뒤면 엉뚱한 자리라 화면이 맨 아래로 튄다)
     }
 
     public void Redo()
@@ -128,7 +128,7 @@ internal sealed partial class EngineView
         }
         redo.RemoveAt(redo.Count - 1);
         undo.Add(e);
-        AfterRestore(e.CaretAfter);
+        AfterRestore(e.FormatOnly ? e.CaretAfter : e.At + e.New.Length); // 다시 넣은 글의 끝에 커서
     }
 
     private bool Matches(int at, string part) => at >= 0 && at + part.Length <= Doc.Length && string.CompareOrdinal(Doc.Text, at, part, 0, part.Length) == 0;

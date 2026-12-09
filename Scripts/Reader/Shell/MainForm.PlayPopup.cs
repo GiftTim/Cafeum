@@ -3,7 +3,7 @@ namespace Cafeum;
 /// <summary>
 /// 서식창의 [낭독 · 자동 재생] 버튼을 누르면 뜨는 작은 창.
 ///   만화: 몇 초마다 다음 장으로 넘길지(슬라이드쇼)
-///   epub · txt: 어떤 목소리로 얼마나 빠르게 읽을지(낭독)
+///   epub · txt: 슬라이드쇼(몇 초마다 다음 쪽) · 낭독(어떤 목소리로 얼마나 빠르게) 중 하나를 골라 그 설정을 고친다
 /// 값은 바꾸는 즉시 설정에 저장하고 적용한다. [시작] / [정지]는 F5와 같다.
 /// </summary>
 public partial class MainForm
@@ -18,7 +18,7 @@ public partial class MainForm
         bool playing = ttsActive || slideshowTimer != null;
         var f = new Form
         {
-            Text = comic ? "자동 넘김 설정" : "낭독 설정",
+            Text = comic ? "자동 넘김 설정" : "자동 재생 설정",
             FormBorderStyle = FormBorderStyle.FixedToolWindow,
             StartPosition = FormStartPosition.Manual,
             ShowInTaskbar = false,
@@ -58,6 +58,41 @@ public partial class MainForm
             AddRow("넘김 간격", secRow);
         }
         else
+        {
+            // 소설: 맨 위에서 슬라이드쇼 · 낭독 중 하나를 고른다. 고르면 그 방식의 설정으로 창을 다시 그린다(돌던 자동 재생은 멈춘다)
+            bool slide = settings.TextAutoMode == "slide";
+            var rSlide = new RadioButton { Text = "슬라이드쇼", AutoSize = true, Checked = slide, Margin = new Padding(0, 4, 14, 0) };
+            var rTts = new RadioButton { Text = "낭독", AutoSize = true, Checked = !slide, Margin = new Padding(0, 4, 0, 0) };
+            void Pick(string mode)
+            {
+                if (settings.TextAutoMode == mode) return;
+                if (ttsActive || slideshowTimer != null) ToggleAutoPlay(); // 다른 방식이 돌고 있었으면 멈춘다
+                settings.TextAutoMode = mode;
+                settings.Save();
+                f.Close();
+                BeginInvoke(ShowPlayPopup);
+            }
+            rSlide.CheckedChanged += (_, _) => { if (rSlide.Checked) Pick("slide"); };
+            rTts.CheckedChanged += (_, _) => { if (rTts.Checked) Pick("tts"); };
+            var modeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+            modeRow.Controls.Add(rSlide);
+            modeRow.Controls.Add(rTts);
+            AddRow("방식", modeRow);
+            if (slide)
+            {
+                var tsec = new NumericUpDown
+                {
+                    Minimum = 1, Maximum = 600, Value = Math.Clamp(settings.TextSlideSeconds, 1, 600), Width = 70,
+                    BackColor = theme.Back, ForeColor = theme.Fore,
+                };
+                tsec.ValueChanged += (_, _) => SetTextSlideInterval((int)tsec.Value);
+                var tsecRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+                tsecRow.Controls.Add(tsec);
+                tsecRow.Controls.Add(new Label { Text = "초마다 다음 쪽으로", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
+                AddRow("넘김 간격", tsecRow);
+            }
+        }
+        if (!comic && settings.TextAutoMode != "slide")
         {
             var voiceBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, BackColor = theme.Back, ForeColor = theme.Fore };
             var voices = TtsEngine.InstalledVoices().ToList();
