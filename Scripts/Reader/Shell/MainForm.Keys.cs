@@ -38,7 +38,7 @@ public partial class MainForm
             case Keys.Control | Keys.D0 or Keys.Control | Keys.NumPad0 when CanZoomText: ViewZoomReset(); return true;
             case Keys.Control | Keys.O when immersive: OpenFileDialog(); return true;
             // txt 웹 화면: 웹뷰에 포커스가 있어도 웹뷰 자체 찾기 대신 우리 찾기 바(글 전체 검색)로.
-            case Keys.Control | Keys.F when txtWeb: findBar.Show(); return true;
+            case Keys.Control | Keys.F when txtWeb: findWindow.Open(replace: false); return true;
             // ← → : 만화 · 소설 페이지 방식에서 이전 · 다음 페이지. 서재 안에 들어가 있으면 방향키를 서재 창이 "다음 칸으로
             // 포커스 옮기기"로 먼저 가져가서 만화가 안 넘어갔다 — 그래서 포커스가 어디 있든 여기서 먼저 받는다.
             case Keys.Left when CanUseArrowPaging(): TurnPage(-1); return true;

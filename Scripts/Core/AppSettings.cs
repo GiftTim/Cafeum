@@ -87,6 +87,9 @@ public sealed class AppSettings
     public string TextAutoMode { get; set; } = "tts";
     /// <summary>소설 슬라이드쇼의 넘김 간격(초).</summary>
     public int TextSlideSeconds { get; set; } = 20;
+    /// <summary>뷰어 찾기 · 바꾸기 창의 마지막 자리(화면 좌표). 없으면 뷰어 오른쪽 위.</summary>
+    public int? FindWindowX { get; set; }
+    public int? FindWindowY { get; set; }
     public string? TtsVoice { get; set; }
     public bool PdfDarkMode { get; set; } = false;
     /// <summary>움직이는 그림(gif·webp)을 끝없이 반복할지. 끄면 한 번만 재생하고 마지막 장면에서 멈춘다.</summary>

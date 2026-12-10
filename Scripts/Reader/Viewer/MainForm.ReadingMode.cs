@@ -102,14 +102,12 @@ public partial class MainForm
         UpdatePageNavVisibility(isPage && !tapToTurnEnabled);
     }
 
-    /// <summary>찾기 바·좌우 넘김 화살표처럼 Dock 없이 떠 있는 오버레이들의 위치를 창 크기에 맞춰 다시 잡는다.
+    /// <summary>좌우 넘김 화살표처럼 Dock 없이 떠 있는 오버레이들의 위치를 창 크기에 맞춰 다시 잡는다(찾기는 따로 뜨는 창).
     /// 화살표는 본문/그림 폭을 줄이지 않고 그 위에 그냥 겹쳐 그린다(자리를 마련해주지 않는다).</summary>
     private void RepositionOverlays()
     {
         // contentHost 기준으로 놓는다(Form에 직접 자식으로 달린 건 contentHost 쪽이라, 좌표계가 같다).
         // editorHost는 그 안에 한 겹 더 있는 Dock=Fill 자식이라 여기 좌표계로 쓰면 어긋난다.
-        findBar.Left = ClientSize.Width - findBar.Width - 24;
-        findBar.Top = contentHost.Top + 10;
 
         int centerY = contentHost.Top + contentHost.Height / 2 - prevNavBtn.Height / 2;
         prevNavBtn.Left = contentHost.Left + 16;
@@ -123,7 +121,6 @@ public partial class MainForm
         // 맨 앞으로 명시적으로 올려준다.
         prevNavBtn.BringToFront();
         nextNavBtn.BringToFront();
-        findBar.BringToFront();
         if (loadingOverlay.Visible) loadingOverlay.BringToFront();
         if (edgePrompt.Visible) { PlaceEdgePrompt(); edgePrompt.BringToFront(); }
     }

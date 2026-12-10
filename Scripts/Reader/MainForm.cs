@@ -50,6 +50,7 @@ public partial class MainForm : Form
     private float fontSize = 11f;
 
     private readonly FindBar findBar;
+    private readonly FindWindow findWindow; // 찾기 · 바꾸기 창(findBar를 담아 따로 띄운다 — 뷰어를 줄여도 칸이 잘리지 않게)
     private readonly LoadingOverlay loadingOverlay; // 큰 파일을 불러오는 동안 게이지 + 남은 시간 추정을 보여준다
     private CancellationTokenSource? loadCts; // 지금 진행 중인 불러오기 하나당 하나 — 게이지의 "취소"가 이걸 취소시킨다
 
@@ -294,8 +295,8 @@ public partial class MainForm : Form
         var pasteItem = new ToolStripMenuItem("붙여넣기", null, (_, _) => mainEditor.Paste()) { ShortcutKeyDisplayString = "Ctrl+V" };
         var deleteItem = new ToolStripMenuItem("삭제", null, (_, _) => { if (mainEditor.SelectionLength > 0) mainEditor.SelectedText = ""; });
         var selectAllItem = new ToolStripMenuItem("모두 선택", null, (_, _) => mainEditor.SelectAll()) { ShortcutKeyDisplayString = "Ctrl+A" };
-        findMenuItem = new ScopedMenuItem("찾기", (_, _) => findBar.Show(), () => Visible) { ShortcutKeys = Keys.Control | Keys.F };
-        replaceMenuItem = new ScopedMenuItem("바꾸기", (_, _) => findBar.ShowReplace(), () => Visible) { ShortcutKeys = Keys.Control | Keys.H };
+        findMenuItem = new ScopedMenuItem("찾기", (_, _) => findWindow.Open(replace: false), () => Visible) { ShortcutKeys = Keys.Control | Keys.F };
+        replaceMenuItem = new ScopedMenuItem("바꾸기", (_, _) => findWindow.Open(replace: true), () => Visible) { ShortcutKeys = Keys.Control | Keys.H };
         editModeMenuItem.Visible = false; // 읽는 글은 고치지 않는다: [수정하기]는 없애고, 그 자리 버튼이 [줄바꿈 · 줄간격] 설정을 연다
         editMenu.DropDownItems.Add(editModeMenuItem);
         editMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -411,14 +412,15 @@ public partial class MainForm : Form
         // WinForms는 Dock 컨트롤을 "나중에 추가한 것부터" 배치하므로,
         // Fill(editorHost) → Bottom(페이지 이동줄 → 상태바) → Top(메뉴) 순으로 추가해야
         // 위에서부터 [본문][페이지 이동줄][상태바] 순서로 쌓인다.
-        // findBar는 Dock 없이 contentHost 위에 떠 있는 오버레이라 맨 나중에 추가해서 위로 올린다.
+        // 찾기 막대(findBar)는 글 위에 겹치지 않고 따로 뜨는 찾기 · 바꾸기 창(findWindow)에 담는다.
         Controls.Add(contentHost);
         Controls.Add(pageNavPanel);
         Controls.Add(statusLabel);
         InitStatusSegments();
         InitLookBar();
         Controls.Add(menu);
-        Controls.Add(findBar);
+        findWindow = new FindWindow(findBar, () => HostForm);
+        Disposed += (_, _) => findWindow.Dispose(); // PIP 탭 등으로 이 화면이 닫히면 찾기 창도
         Controls.Add(prevNavBtn);
         Controls.Add(nextNavBtn);
         Controls.Add(loadingOverlay);
@@ -592,12 +594,12 @@ public partial class MainForm : Form
                 currentPageEnd = FindPageEnd(currentPageStart);
                 ShowCurrentPage();
             }
-            mainEditor.Focus();
+            if (!findWindow.Visible) mainEditor.Focus(); // 찾기 창에서 찾을 때는 찾기 창에 포커스를 둔다(선택 표시는 포커스 없이도 보인다)
             mainEditor.Select(start - currentPageStart, length);
         }
         else
         {
-            mainEditor.Focus();
+            if (!findWindow.Visible) mainEditor.Focus();
             mainEditor.Select(start, length);
         }
         mainEditor.ScrollToCaret();
