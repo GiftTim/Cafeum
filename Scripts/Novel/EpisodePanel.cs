@@ -30,6 +30,8 @@ internal sealed class EpisodePanel : Panel
     public event Action<string>? OpenSplitRequested;
     /// <summary>오른쪽 클릭 메뉴의 [PIP 모드로 열기]: 항상 위에 뜨는 작은 창으로 연다.</summary>
     public event Action<string>? PipRequested;
+    /// <summary>파일 트리에서 참고 자료를 눌렀다(Ctrl 없이). 소설 메인 화면이면 그 칸에서 뷰어로, 문서를 보는 중이면 PIP 창으로 — 작업 화면이 정한다.</summary>
+    public event Action<string>? RefClicked;
     public event Action<string>? PathAboutToChange;
     public event Action<string>? WikiOpenRequested;
     public event Action<string>? WikiOpenSplitRequested;
@@ -74,7 +76,7 @@ internal sealed class EpisodePanel : Panel
         tree.EpisodeMenuRequested += ShowEpisodeMenu;
         tree.GroupMenuRequested += ShowGroupMenu;
         tree.WikiMenuRequested += ShowWikiMenu;
-        tree.RefChosen += (p, split) => (split ? OpenSplitRequested : OpenRequested)?.Invoke(p);
+        tree.RefChosen += (p, split) => (split ? OpenSplitRequested : RefClicked)?.Invoke(p); // 참고 자료: 누르면 작업 화면이 정한다(RefClicked), Ctrl+누르면 옆 칸에 나눠 연다 · 끌어 놓으면 놓은 쪽에 반반으로
         tree.AddRefRequested += AddReferences;
         tree.RefMenuRequested += ShowRefMenu;
         tree.FilesDropped += files => AddReferenceFiles(files);

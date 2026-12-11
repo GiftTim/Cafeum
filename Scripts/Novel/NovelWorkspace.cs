@@ -159,6 +159,7 @@ internal sealed class NovelWorkspace : Panel
         Tree.OpenRequested += p => Open(p, split: false);
         Tree.OpenSplitRequested += p => Open(p, split: true);
         Tree.PipRequested += p => OpenPip(p);
+        Tree.RefClicked += p => { if (focused.DocPath == null) Open(p, split: false); else OpenPip(p); }; // 소설 메인 화면이면 바로 뷰어로, 문서를 보는 중이면 PIP 창으로
         Tree.WikiOpenRequested += p => Open(p, split: false);
         Tree.WikiOpenSplitRequested += p => Open(p, split: true);
         Tree.WikiClassRenamed += (o, n) => { left.GroupRenamed(o, n); right.GroupRenamed(o, n); }; // 분류 이름을 바꾸면 열려 있던 그 분류의 쪽도 새 이름으로
@@ -480,6 +481,9 @@ internal sealed class NovelWorkspace : Panel
 
     /// <summary>창 제목을 지금 고른 칸 기준으로 다시 알린다(작품 이름을 바꾼 뒤).</summary>
     public void RefreshTitle() => FocusPane(focused);
+
+    /// <summary>문서 칸이 둘로 나뉘어 있는가(반반).</summary>
+    public bool IsSplit => !inner.Panel2Collapsed;
 
     /// <summary>창의 항상 위 상태를 머리 줄의 압정 아이콘에 알린다.</summary>
     public void SetPinned(bool on) => mainHeader.Pinned = on;
@@ -1607,7 +1611,13 @@ internal sealed class DocPane : PaneFrame
             m.Dispose();
         }
         if (wasActive) pipNote.Visible = false;
-        if (refTabs.Count == 0) { tabStrip.Visible = false; ShowOverview(); }
+        if (refTabs.Count == 0)
+        {
+            tabStrip.Visible = false;
+            // 마지막 탭을 닫았다: 반반(두 칸)이면 칸의 [닫기]와 같이 이 칸을 닫고, 한 칸이면 소설 메인으로
+            if (owner.IsSplit) BeginInvoke(() => { if (refTabs.Count == 0 && DocPath == null && owner.IsSplit) CloseRequested?.Invoke(this); }); // 그 사이 다시 열린 게 있으면(이름 바꾸기 등) 닫지 않는다
+            else ShowOverview();
+        }
         else if (wasActive) ActivateRef(next is string np ? Math.Max(0, refTabs.FindIndex(t => t.Path.Equals(np, StringComparison.OrdinalIgnoreCase))) : refTabs.Count - 1);
         ContentChanged?.Invoke();
     }
