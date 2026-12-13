@@ -162,6 +162,7 @@ internal sealed class VaultForm : Form
         workspace = new NovelWorkspace(sidebar) { Dock = DockStyle.Fill, Visible = false };
         sidebar.PathAboutToChange += p => workspace.CloseDocsUnder(p);
         workspace.HomeRequested += ShowHome;
+        workspace.ReferenceLibraryRequested += () => { ShowHome(); home.ShowReferenceLibrary(); }; // 사이드 바 [도서관]: 메인 창으로 나가 도서관 화면을 바로 연다
         workspace.HelpRequested += ShowHelp;
         workspace.SettingsRequested += () => AppShared.ShowSettings(this);
         workspace.FullScreenRequested += ToggleFullScreen;

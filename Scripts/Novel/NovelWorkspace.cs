@@ -139,6 +139,8 @@ internal sealed class NovelWorkspace : Panel
     public DocPane Focused => focused;
 
     public event Action? HomeRequested;
+    /// <summary>사이드 바의 [도서관]을 눌렀다: 메인 창의 도서관(모든 작품의 참고 자료)으로.</summary>
+    public event Action? ReferenceLibraryRequested;
     public event Action? HelpRequested;
     public event Action? SettingsRequested;
     internal void RaiseSettings() => SettingsRequested?.Invoke();
@@ -558,7 +560,7 @@ internal sealed class NovelWorkspace : Panel
     {
         switch (key)
         {
-            case "library": case "novel": case "back": case "memo": case "tree": case "files": case "search": case "dict":
+            case "library": case "reflib": case "novel": case "back": case "memo": case "tree": case "files": case "search": case "dict":
             case "help": case "settings": case "full": case "pin":
                 if (!fromWidgetPanel) ShowWidgetOverlay(false); // 다른 사이드 바 아이콘을 누르면 위젯 모음 덮개는 닫고 그 창으로 돌아간다
                 break;
@@ -566,6 +568,7 @@ internal sealed class NovelWorkspace : Panel
         switch (key)
         {
             case "library": HomeRequested?.Invoke(); break; // 서재 아이콘: 작품 목록으로
+            case "reflib": ReferenceLibraryRequested?.Invoke(); break; // 도서관 아이콘: 메인 창의 [도서관](모든 작품의 참고 자료)으로
             case "novel": focused.ShowOverview(); BackToMain(); FocusPane(focused); break; // 책 아이콘: 소설 메인으로
             case "back": HomeRequested?.Invoke(); break;
             case "memo": StickyNotes.NewNote(NovelPath, FindForm()); break; // 새 메모(목록은 메모 창의 [메모 목록]에서)
@@ -820,6 +823,7 @@ internal sealed class WorkspaceRail : Control
     public static readonly (string Key, string Glyph, string Label)[] Catalog =
     {
         ("library", "", "서재로 돌아가기"),
+        ("reflib", "", "도서관"), // 아이콘은 직접 그린다(Icons.Temple — 메인 창 왼쪽 메뉴의 [도서관]과 같은 신전 모양)
         ("novel", "", "소설 메인으로"),
         ("tree", "", "파일 트리"),
         ("memo", "", "메모"),
@@ -995,6 +999,7 @@ internal sealed class WorkspaceRail : Control
             if (items[i].Key == "typewriter") { Icons.Typewriter(g, r, sel ? p.Fore : p.Dim, p.Side, du); continue; }
             if (items[i].Key == "quote") { Icons.Quote(g, r, sel ? p.Fore : p.Dim, du); continue; }
             if (items[i].Key == "widget") { Icons.Widget(g, r, sel ? p.Fore : p.Dim, du); continue; }
+            if (items[i].Key == "reflib") { Icons.Temple(g, r, sel ? p.Fore : p.Dim, du); continue; }
             if (items[i].Key == "memo") { Icons.Memo(g, r, sel ? p.Fore : p.Dim, du); continue; }
             if (items[i].Key == "spell")
             {
