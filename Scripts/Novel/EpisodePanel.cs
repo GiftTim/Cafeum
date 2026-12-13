@@ -251,7 +251,6 @@ internal sealed class EpisodePanel : Panel
         var m = menu = new ContextMenuStrip();
         MenuGuard.Attach(m);
         m.Items.Add("열기", null, (_, _) => OpenRequested?.Invoke(path));
-        m.Items.Add("PIP 모드로 열기", null, (_, _) => PipRequested?.Invoke(path));
         m.Items.Add("탐색기에서 보기", null, (_, _) => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""));
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("도서관에 반납하기", null, (_, _) => BeginInvoke(() =>
