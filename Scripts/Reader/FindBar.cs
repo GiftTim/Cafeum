@@ -42,7 +42,10 @@ public class FindBar : Panel
 
     private Palette pal = LightPalette;
 
-    private readonly TextBoxBase target;
+    private readonly TextBoxBase? target; // 글 상자(뷰어). 새 편집 엔진(회차)처럼 글 상자가 아니면 null이고 아래 동작들을 바깥에서 받는다
+    private readonly Func<string, string, bool, bool>? replaceOne; // (찾을 말, 바꿀 말, 대소문자) → 바꿨는가(바꾼 뒤 다음 것을 고르는 것까지 맡는다)
+    private readonly Func<string, string, bool, int>? replaceAllFn; // → 바꾼 개수
+    private readonly Func<bool>? isReadOnly;
     private readonly Func<string> getText;
     private readonly Func<int> getSelectionStart;
     private readonly Func<int> getSelectionEnd;
@@ -68,17 +71,19 @@ public class FindBar : Panel
     /// 다른 페이지에 있는 내용을 못 찾으므로, MainForm이 이 델리게이트들을 통해 "전체 글 기준"
     /// 텍스트/위치를 넘겨주고, 찾은 위치가 지금 페이지 밖이면 그 페이지로 먼저 이동하게 한다.
     /// </summary>
-    public FindBar(TextBoxBase target, Func<string>? getText = null, Func<int>? getSelectionStart = null,
-        Func<int>? getSelectionEnd = null, Action<int, int>? selectRange = null, Action? focusBody = null)
+    public FindBar(TextBoxBase? target, Func<string>? getText = null, Func<int>? getSelectionStart = null,
+        Func<int>? getSelectionEnd = null, Action<int, int>? selectRange = null, Action? focusBody = null,
+        Func<string, string, bool, bool>? replaceOne = null, Func<string, string, bool, int>? replaceAll = null, Func<bool>? isReadOnly = null)
     {
         this.target = target;
-        this.focusBody = focusBody ?? (() => target.Focus());
-        this.getText = getText ?? (() => target.Text);
-        this.getSelectionStart = getSelectionStart ?? (() => target.SelectionStart);
-        this.getSelectionEnd = getSelectionEnd ?? (() => target.SelectionStart + target.SelectionLength);
+        this.replaceOne = replaceOne; replaceAllFn = replaceAll; this.isReadOnly = isReadOnly;
+        this.focusBody = focusBody ?? (() => target!.Focus());
+        this.getText = getText ?? (() => target!.Text);
+        this.getSelectionStart = getSelectionStart ?? (() => target!.SelectionStart);
+        this.getSelectionEnd = getSelectionEnd ?? (() => target!.SelectionStart + target.SelectionLength);
         this.selectRange = selectRange ?? ((start, length) =>
         {
-            target.Focus();
+            target!.Focus();
             target.Select(start, length);
             target.ScrollToCaret();
         });
@@ -474,6 +479,13 @@ public class FindBar : Panel
         queryBox.SelectAll();
     }
 
+    /// <summary>찾을 말을 미리 채운다(고른 글이 있을 때 Ctrl+F로 열면 그 글로).</summary>
+    public void SetQuery(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        queryBox.Text = text;
+    }
+
     /// <summary>Ctrl+H로 열 때: 찾기 바를 보이게 하고 바꾸기 줄까지 펼친다.</summary>
     public void ShowReplace()
     {
@@ -545,8 +557,9 @@ public class FindBar : Panel
         string q = queryField.Value;
         if (string.IsNullOrEmpty(q)) return;
         var comparison = matchCaseItem.Checked ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        if (replaceOne != null) { replaceOne(q, ReplacementText(), matchCaseItem.Checked); queryBox.Focus(); return; } // 새 편집 엔진: 바꾸고 다음 것을 고르는 것까지 그쪽이 한다
 
-        if (target.SelectionLength > 0 && string.Equals(target.SelectedText, q, comparison))
+        if (target!.SelectionLength > 0 && string.Equals(target.SelectedText, q, comparison))
             target.SelectedText = ReplacementText();
 
         FindNext(forward: true);
@@ -560,8 +573,14 @@ public class FindBar : Panel
         if (string.IsNullOrEmpty(q)) return;
         var comparison = matchCaseItem.Checked ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         string replacement = ReplacementText();
+        if (replaceAllFn != null)
+        {
+            // 새 편집 엔진: 한꺼번에 바꾸고 되돌리기 한 단계로 남기는 것까지 그쪽이 한다(글자 서식도 지킨다)
+            if (replaceAllFn(q, replacement, matchCaseItem.Checked) == 0) FlashNotFound(queryBox);
+            return;
+        }
 
-        string text = target.Text;
+        string text = target!.Text;
         var sb = new StringBuilder();
         var hits = new List<int>();
         int pos = 0;
@@ -611,7 +630,7 @@ public class FindBar : Panel
     /// <summary>본문이 읽기 전용이면 바꾸기를 실행할 수 없으니 안내만 하고 멈춘다.</summary>
     private bool EnsureEditable()
     {
-        if (!target.ReadOnly) return true;
+        if (!(isReadOnly?.Invoke() ?? target!.ReadOnly)) return true;
         MessageBox.Show(FindForm(), "지금은 읽기 전용이에요. 편집 메뉴의 \"수정하기\"를 먼저 눌러주세요.",
             "바꾸기", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return false;

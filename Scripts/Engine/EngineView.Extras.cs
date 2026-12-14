@@ -134,14 +134,30 @@ internal sealed partial class EngineView
         return at.Count;
     }
 
-    private EngineFindForm? findForm;
+    private FindWindow? findWindow;
+    private FindBar? findBar;
 
-    /// <summary>찾기 · 바꾸기 창을 연다(Ctrl+F · Ctrl+H). 이미 열려 있으면 앞으로 가져온다.</summary>
+    /// <summary>찾기 · 바꾸기 창을 연다(Ctrl+F · Ctrl+H). 뷰어와 같은 찾기 막대를 담은 창이고, 이미 열려 있으면 앞으로 가져온다.</summary>
     public void ShowFind(bool replace = false)
     {
         string seed = SelLength > 0 && SelLength < 200 && !SelectedText.Contains('\n') ? SelectedText : lastFind;
-        if (findForm == null || findForm.IsDisposed) { findForm = new EngineFindForm(this); findForm.FormClosed += (_, _) => findForm = null; findForm.Show(FindForm()); }
-        findForm.Prepare(seed, replace);
+        if (findWindow == null || findWindow.IsDisposed)
+        {
+            // 글 상자가 아니라서 글 · 선택 · 바꾸기는 이 편집기의 것을 넘긴다(모두 바꾸기는 되돌리기 한 단계 · 글자 서식 유지)
+            findBar = new FindBar(null,
+                getText: () => Doc.Text,
+                getSelectionStart: () => SelStart,
+                getSelectionEnd: () => SelStart + SelLength,
+                selectRange: (s, l) => { CommitComposition(); Select(s, s + l); lastFind = Doc.Text.Substring(s, l); EnsureCaretVisible(); },
+                focusBody: () => Focus(),
+                replaceOne: (q, r, mc) => ReplaceCurrent(q, r, mc),
+                replaceAll: (q, r, mc) => ReplaceAll(q, r, mc),
+                isReadOnly: () => ReadOnly) { Visible = false };
+            findWindow = new FindWindow(findBar, () => FindForm() ?? Form.ActiveForm!);
+            Disposed += (_, _) => findWindow?.Dispose();
+        }
+        findBar!.SetQuery(seed);
+        findWindow.Open(replace);
     }
 
     internal string LastFind => lastFind;

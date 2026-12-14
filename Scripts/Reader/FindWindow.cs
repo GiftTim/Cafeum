@@ -15,7 +15,7 @@ internal sealed class FindWindow : Form
         this.bar = bar;
         this.owner = owner;
         Text = "찾기 · 바꾸기";
-        FormBorderStyle = FormBorderStyle.FixedToolWindow;
+        FormBorderStyle = FormBorderStyle.None; // 제목 줄 없이 막대만(닫기는 막대의 ✕ · Esc, 옮기기는 막대의 빈 곳을 끈다)
         ShowInTaskbar = false;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.Manual;
@@ -25,6 +25,7 @@ internal sealed class FindWindow : Form
         Controls.Add(bar);
         bar.SizeChanged += (_, _) => FitToBar(); // 바꾸기 줄을 펼치고 접으면 창도 따라
         bar.VisibleChanged += (_, _) => { if (!bar.Visible && Visible && !hiding) HideWindow(); }; // 막대의 ✕ · Esc
+        bar.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1 /*WM_NCLBUTTONDOWN*/, (IntPtr)2 /*HTCAPTION*/, IntPtr.Zero); } }; // 막대의 빈 곳을 끌면 창이 따라 움직인다
         FormClosing += (_, e) =>
         {
             if (e.CloseReason != CloseReason.UserClosing) return;
@@ -35,9 +36,16 @@ internal sealed class FindWindow : Form
 
     private bool hiding;
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+    /// <summary>제목 줄이 없어도 창 아래에 옅은 그림자를 두른다(바탕 글과 구분되게).</summary>
+    protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ClassStyle |= 0x00020000; /* CS_DROPSHADOW */ return cp; } }
+
     private void FitToBar()
     {
         ClientSize = bar.Size;
+        Region = bar.Region?.Clone(); // 막대의 둥근 모서리대로 창도 자른다(네모 귀퉁이가 비쳐 보이지 않게)
         BackColor = bar.BackColor;
     }
 
