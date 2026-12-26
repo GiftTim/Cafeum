@@ -9,10 +9,10 @@ public sealed class PaperSetup
     public double Height { get; set; } = 297;
     public bool Landscape { get; set; }
     public double Top { get; set; } = 15;
-    public double Bottom { get; set; } = 6;
-    public double Left { get; set; } = 15;
+    public double Bottom { get; set; } = 15;
+    public double Left { get; set; } = 10;
     public double Right { get; set; } = 10;
-    public double Header { get; set; } = 8;
+    public double Header { get; set; } = 0;
     public double Footer { get; set; }
     public double Gutter { get; set; }
 
@@ -27,7 +27,7 @@ internal sealed class PaperForm : Form
 {
     private static readonly (string Name, double W, double H)[] Presets =
     {
-        ("A4 (국배판)", 210, 297), ("A5 (국판)", 148, 210), ("A3", 297, 420), ("B4", 257, 364), ("B5", 182, 257),
+        ("A4 (국배판)", 210, 297), ("A5 (국판)", 148, 210), ("A6 (문고판)", 105, 148), ("A3", 297, 420), ("B4", 257, 364), ("B5", 182, 257),
         ("신국판", 152, 225), ("46판", 127, 188), ("크라운판", 176, 248), ("Letter", 215.9, 279.4), ("Legal", 215.9, 355.6),
     };
     private const string FitName = "화면에 맞춤 (용지 없음)";
