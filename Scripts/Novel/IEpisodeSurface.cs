@@ -25,4 +25,8 @@ internal interface IEpisodeSurface : IEpisodeBox
     bool ShowMarks { get; set; }
     Func<ToolStripItem[]>? SelectionMenu { get; set; }
     void EnsureCaretVisible(bool recenter = true);
+    /// <summary>맞춤법: 빨간 물결 줄을 그을 곳들(자리 · 길이).</summary>
+    void SetSpellMarks(IEnumerable<(int Start, int Length)> marks);
+    /// <summary>마지막으로 오른쪽 단추를 누른 곳의 글자 자리(-1이면 없음).</summary>
+    int ContextIndex { get; }
 }

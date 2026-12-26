@@ -58,15 +58,15 @@ public sealed class EpubBook
         string opfDir = Path.GetDirectoryName(opfPath) ?? extractDir;
 
         // 2) OPF: manifest(파일 id -> 실제 경로)와 spine(읽는 순서)을 읽는다.
-        XNamespace opf = "http://www.idpf.org/2007/opf";
-        XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        // 이름 공간은 보지 않고 태그 이름으로 찾는다: 표준은 "http://www.idpf.org/2007/opf"인데 "http://www.idpf.org/opf"처럼
+        // 잘못 적은 epub도 있어서(다른 뷰어들도 너그럽게 연다), 표준 이름 공간으로만 찾으면 챕터를 하나도 못 찾아 열리지 않는다.
         var opfDoc = XDocument.Load(opfPath);
+        IEnumerable<XElement> Tags(string name) => opfDoc.Descendants().Where(e => e.Name.LocalName == name);
 
-        string title = opfDoc.Descendants(dc + "title").FirstOrDefault()?.Value?.Trim()
-            ?? Path.GetFileNameWithoutExtension(epubPath);
+        string title = Tags("title").FirstOrDefault()?.Value?.Trim() is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(epubPath);
 
         var manifest = new Dictionary<string, string>();
-        foreach (var item in opfDoc.Descendants(opf + "item"))
+        foreach (var item in Tags("item"))
         {
             string? id = item.Attribute("id")?.Value;
             string? href = item.Attribute("href")?.Value;
@@ -78,7 +78,7 @@ public sealed class EpubBook
 
         var chapters = new List<EpubChapter>();
         int idx = 1;
-        foreach (var itemref in opfDoc.Descendants(opf + "itemref"))
+        foreach (var itemref in Tags("itemref"))
         {
             string? idref = itemref.Attribute("idref")?.Value;
             if (idref == null || !manifest.TryGetValue(idref, out var path) || !File.Exists(path)) continue;

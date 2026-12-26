@@ -37,6 +37,13 @@ internal sealed partial class EngineView : Control
     public Color EdgeColor = Color.FromArgb(185, 185, 180);
     public bool ShowMarks { get; set; } = true;
 
+    // ── 맞춤법: 틀린 곳 밑에 빨간 물결 줄(자리는 앱이 검사해서 넘긴다) ──
+    private List<(int Start, int Length)> spellMarks = new();
+    /// <summary>빨간 물결 줄을 그을 곳들(글 안의 자리 · 길이). 빈 목록이면 줄을 모두 지운다.</summary>
+    public void SetSpellMarks(IEnumerable<(int Start, int Length)> marks) { spellMarks = marks.ToList(); Invalidate(); }
+    /// <summary>마지막으로 오른쪽 단추를 누른 곳의 글자 자리(오른쪽 클릭 메뉴가 그 자리의 틀린 말을 찾을 때 쓴다). 없으면 -1.</summary>
+    public int ContextIndex { get; private set; } = -1;
+
     public event EventHandler? SelectionChanged;
 
     public EngineView()
@@ -340,6 +347,8 @@ internal sealed partial class EngineView : Control
                 using var pbr = target.CreateSolidColorBrush(ToC4(PlaceholderColor));
                 target.DrawTextLayout(new Vector2(o.X + Doc.MLeft + Doc.Fmt.Left + Doc.Fmt.First, o.Y + Doc.MTop), pl, pbr, DrawTextOptions.None);
             }
+            // 맞춤법: 틀린 곳 밑에 빨간 물결 줄
+            if (spellMarks.Count > 0) DrawSpellMarks(target, o, pg, scale);
             // 조합 중인 글자: 밑줄
             if (composing && compLen > 0)
                 foreach (var r in Doc.SelectionRects(compAt, compAt + compLen))
@@ -359,6 +368,30 @@ internal sealed partial class EngineView : Control
     }
 
     /// <summary>이름 · 상세 정보 쪽(본문 쪽과 같은 크기의 한 쪽): 제목과 한 줄 정보를 그린다(시험 창에서는 읽기 전용 그림).</summary>
+    /// <summary>이 쪽에 걸친 틀린 곳마다 글자 밑에 빨간 물결 줄을 긋는다(줄이 바뀌면 줄마다).</summary>
+    private void DrawSpellMarks(ID2D1RenderTarget t, Vector2 o, int pg, float scale)
+    {
+        using var red = t.CreateSolidColorBrush(new Vortice.Mathematics.Color4(0.86f, 0.16f, 0.14f, 1f));
+        float a = 1.3f / scale, step = 2.4f / scale, w = 1.1f / scale; // 화면에서 늘 같은 굵기 · 물결 크기
+        int len = Doc.Length;
+        foreach (var (s0, l0) in spellMarks)
+        {
+            int s = Math.Clamp(s0, 0, len), e = Math.Clamp(s0 + l0, 0, len); // 글을 고치는 사이 자리가 밀려도 글 밖으로 나가지 않게
+            if (e <= s) continue;
+            foreach (var r in Doc.SelectionRects(s, e))
+            {
+                if (r.Page != pg) continue;
+                float y = o.Y + r.Y + r.H * 0.94f, x = o.X + r.X, x1 = o.X + r.X + r.W;
+                bool up = true;
+                for (; x < x1; x += step, up = !up)
+                {
+                    float nx = Math.Min(x + step, x1);
+                    t.DrawLine(new Vector2(x, up ? y + a : y - a), new Vector2(nx, up ? y - a : y + a), red, w);
+                }
+            }
+        }
+    }
+
     private void DrawHeader(ID2D1RenderTarget t, float scale, float scrollY, int viewH, ID2D1SolidColorBrush paper, ID2D1SolidColorBrush edge, ID2D1SolidColorBrush ink, ID2D1SolidColorBrush mark)
     {
         var o = HeaderOrigin();
@@ -450,6 +483,7 @@ internal sealed partial class EngineView : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e); dragging = false; Capture = false; mouseSel = false;
+        if (e.Button == MouseButtons.Right) ContextIndex = IndexAt(e.Location);
         if (e.Button == MouseButtons.Right && SelectionMenu != null && !ReadOnly)
         {
             var menu = new ContextMenuStrip { Font = new Font(Font.FontFamily, 10f) };

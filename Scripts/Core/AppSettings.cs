@@ -246,6 +246,10 @@ public sealed class AppSettings
     public string EpisodePageBack { get; set; } = "";
     /// <summary>조판 부호(쪽 모서리 ㄱ자 표시)를 보일지.</summary>
     public bool EpisodeShowMarks { get; set; } = true;
+    /// <summary>회차 글에서 맞춤법이 틀린 곳 밑에 빨간 물결 줄을 그을지.</summary>
+    public bool EpisodeSpellUnderline { get; set; } = true;
+    /// <summary>빨간 줄에 한국어 사전으로 찾은 "사전에 없는 말"까지 보일지(끄면 되/돼 · 띄어쓰기 같은 내장 규칙만).</summary>
+    public bool EpisodeSpellDictionary { get; set; } = true;
     /// <summary>서식줄 항목의 순서(키 목록, 구분선은 sep…). 비어 있으면 처음 순서.</summary>
     public List<string> EpisodeBarOrder { get; set; } = new();
     /// <summary>서식줄에서 뺀(체크를 푼) 항목의 키.</summary>

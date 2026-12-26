@@ -10,6 +10,8 @@
  2. Microsoft.Web.WebView2 1.0.4191.47     - BSD 3-Clause License
  3. SkiaSharp 2.88.9                       - MIT License
  4. System.Speech 9.0.20                   - MIT License
+ 5. WeCantSpell.Hunspell 7.0.1             - MPL 1.1 / GPL 2.0 / LGPL 2.1 (MPL 1.1로 사용)
+ 6. hunspell-dict-ko 0.7.94 (맞춤법 사전)  - GPL 3.0 (사전 데이터 · 별개 저작물)
 
 커피뷰어 자체의 저작권은 제작자(JuneSilver)에게 있습니다.
 
@@ -4309,3 +4311,53 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+================================================================
+ 5. WeCantSpell.Hunspell 7.0.1 - MPL 1.1 / GPL 2.0 / LGPL 2.1
+    https://github.com/aarondandy/WeCantSpell.Hunspell
+================================================================
+
+맞춤법 검사 엔진(Hunspell의 .NET 이식판)이다. 소스를 고치지 않고 NuGet 패키지 그대로 쓰며,
+세 라이선스 가운데 MPL 1.1을 골라 따른다. 소스는 위 주소와 NuGet(WeCantSpell.Hunspell)에서 받을 수 있다.
+
+Note that this license is inherited from the original Hunspell project as this is derived from that work.
+Original license: MPL 1.1/GPL 2.0/LGPL 2.1
+
+The contents of this file are subject to the Mozilla Public License Version 1.1 (the "License"); you may not
+use this file except in compliance with the License. You may obtain a copy of the License at
+http://www.mozilla.org/MPL/
+
+Software distributed under the License is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND,
+either express or implied. See the License for the specific language governing rights and limitations under
+the License.
+
+The Original Code is Hunspell, based on MySpell.
+The Initial Developers of the Original Code are Kevin Hendricks (MySpell) and Németh László (Hunspell).
+Portions created by the Initial Developers are Copyright (C) 2002-2005 the Initial Developers. All Rights Reserved.
+
+
+================================================================
+ 6. hunspell-dict-ko 0.7.94 (한국어 맞춤법 사전) - GPL 3.0
+    https://github.com/spellcheck-ko/hunspell-dict-ko
+================================================================
+
+맞춤법 검사에 쓰는 한국어 사전(ko.aff · ko.dic)을 고치지 않은 채로 프로그램 안에 데이터로 넣었다.
+사전은 GNU GPL 3.0(또는 그 이후 판)으로 배포되며, 전문은 설치 폴더의 LICENSE.GPL-3.txt에 있다.
+사전의 소스는 위 주소에서 받을 수 있다. 사전 저작자들의 안내대로, 사전을 쓰는 프로그램과 사전은
+별개의 저작물이라 커피뷰어(Cafeum) 자체는 GPL을 따르지 않는다.
+
+Copyright (C) 2008-2019 hunspell-dict-ko contributors
+Copyright (C) 2017-2019 National Institute of Korean Language
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+for more details.
+
+Note about GPL Compatibility (사전 저작자 안내): This dictionary can also be used with GPLv3 incompatible
+softwares. The executable program and a hunspell dictionary are considered as separate works, therefore
+their licenses do not need to be compatible.

@@ -375,6 +375,7 @@ internal sealed partial class EpisodeEditor
         back.DropDownItems.Add(new ToolStripMenuItem("기본 배경색으로", null, (_, _) => SetPageBack("")) { Enabled = settings.EpisodePageBack != "" });
         m.Items.Add(back);
         m.Items.Add(new ToolStripMenuItem("조판 부호", null, (_, _) => { settings.EpisodeShowMarks = !settings.EpisodeShowMarks; settings.Save(); editor.ShowMarks = settings.EpisodeShowMarks; }) { Checked = settings.EpisodeShowMarks, ToolTipText = "쪽 모서리의 ㄱ자 여백 표시선을 보이거나 숨겨요" });
+        m.Items.Add(new ToolStripMenuItem("맞춤법 빨간 줄", null, (_, _) => ToggleSpellUnderline()) { Checked = settings.EpisodeSpellUnderline, ToolTipText = "맞춤법이 틀린 곳 밑에 빨간 물결 줄을 그어요(오른쪽 클릭으로 고치기)" });
 
         return m;
     }

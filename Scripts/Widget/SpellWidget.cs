@@ -152,8 +152,8 @@ internal sealed class SpellWidget : Control
         Color line = Themes.Blend(card, fore, dark ? 0.22f : 0.14f);
         Color dim = Themes.Blend(card, fore, 0.55f);
         Color red = Color.FromArgb(0xD6, 0x45, 0x45), green = Color.FromArgb(0x2E, 0x9E, 0x62);
-        const TextFormatFlags C = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        const TextFormatFlags L = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+        const TextFormatFlags C = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.PreserveGraphicsClipping;
+        const TextFormatFlags L = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsClipping; // 목록 칸 밖(위 도구 줄)으로 글자가 삐져나오지 않게: 이 표시가 없으면 TextRenderer는 SetClip을 무시한다
         float u = DeviceDpi / 96f;
         fixRects.Clear(); rowRects.Clear();
 

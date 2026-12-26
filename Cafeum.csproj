@@ -11,7 +11,7 @@
     <AssemblyTitle>Cafeum</AssemblyTitle>
     <Product>Cafeum</Product>
     <Company>JuneSilver</Company>
-    <Version>2.1.12</Version>
+    <Version>2.2.0</Version>
     <ApplicationIcon>Img/Used/CafeumTaskbar.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -30,6 +30,9 @@
   <ItemGroup>
     <Compile Remove="Tools\**" /> <!-- 새 편집 엔진 시험 도구는 앱에 넣지 않는다 -->
     <EmbeddedResource Include="Data/한글이름DB.xlsx" LogicalName="NameDb.xlsx" />
+    <!-- 맞춤법 한국어 사전(hunspell-dict-ko, GPL-3 — 별개 저작물인 데이터로 넣는다. ReadMe/LICENSES.txt 참고) -->
+    <EmbeddedResource Include="Data/Dict/ko.aff" LogicalName="ko.aff" />
+    <EmbeddedResource Include="Data/Dict/ko.dic" LogicalName="ko.dic" />
     <EmbeddedResource Include="Img/Used/Cafeum.ico" LogicalName="Cafeum.ico" />
     <EmbeddedResource Include="Img/Used/CafeumTaskbar.ico" LogicalName="CafeumTaskbar.ico" />
     <EmbeddedResource Include="Img/Used/OnePage.png" LogicalName="OnePage.png" />
@@ -47,6 +50,7 @@
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <PackageReference Include="System.Speech" Version="9.0.20" />
     <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
+    <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
   </ItemGroup>
 
 

@@ -75,7 +75,8 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
         spell = new SpellWidgetController(this);
         names = new NameWidgetController(this, () => { int h = 0; if (special?.VisibleHeight is int a) h += a + LogicalToDeviceUnits(12); if (clock?.VisibleHeight is int c) h += c + LogicalToDeviceUnits(12); return h; });
 
-        editor.TextChanged += (_, _) => { SyncPlaceholder(); countTimer.Stop(); countTimer.Start(); };
+        editor.TextChanged += (_, _) => { SyncPlaceholder(); countTimer.Stop(); countTimer.Start(); QueueSpellUnderline(); };
+        InitSpellUnderline();
         editor.SizeChanged += (_, _) => { ApplySideMargin(); autoFitTimer.Stop(); autoFitTimer.Start(); };
         autoFitTimer.Tick += (_, _) => { autoFitTimer.Stop(); AutoFitZoom(); };
         Disposed += (_, _) => autoFitTimer.Dispose();
@@ -241,7 +242,7 @@ internal sealed partial class EpisodeEditor : Form, IWriterHost
     /// <summary>사이드바 [타입라이터] · [빠른 따옴표]의 켜짐 상태를 글 상자에 반영한다.</summary>
     internal void ApplyWriterOptions()
     {
-        editor.SelectionMenu ??= BuildSelectionMenu; // 글자를 고르고 오른쪽 단추: 글자 크기 · 글꼴 · 글자 서식 · 글 정렬
+        editor.SelectionMenu ??= () => SpellMenuItems().Concat(BuildSelectionMenu()).ToArray(); // 오른쪽 단추: (빨간 줄 위면 맞춤법 고치기) · 글자 크기 · 글꼴 · 글자 서식 · 글 정렬
         editor.TypewriterDim = settings.TypewriterDim;
         editor.TypewriterMode = settings.Typewriter && settings.EpisodePageCols <= 1; // 2쪽 이상 나란히 볼 때는 쓰지 않는다
         editor.QuickQuotes = settings.QuickQuotes;

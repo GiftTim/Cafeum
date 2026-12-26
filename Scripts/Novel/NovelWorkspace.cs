@@ -536,6 +536,15 @@ internal sealed class NovelWorkspace : Panel
             }
             m.Items.Add(size);
         }
+        if (key == "spell")
+        {
+            // 맞춤법 검사기 설정: 회차 글의 빨간 줄과, 한국어 사전으로 찾은 "사전에 없는 말"까지 보일지
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(new ToolStripMenuItem("회차 글에 빨간 줄 긋기", null, (_, _) => BeginInvoke(() => { s.EpisodeSpellUnderline = !s.EpisodeSpellUnderline; s.Save(); left.RefreshSpell(); right.RefreshSpell(); }))
+                { Checked = s.EpisodeSpellUnderline, ToolTipText = "맞춤법이 틀린 곳 밑에 빨간 물결 줄을 그어요(오른쪽 클릭으로 고치기)" });
+            m.Items.Add(new ToolStripMenuItem("사전에 없는 말도 표시", null, (_, _) => BeginInvoke(() => { s.EpisodeSpellDictionary = !s.EpisodeSpellDictionary; s.Save(); left.RefreshSpell(); right.RefreshSpell(); }))
+                { Checked = s.EpisodeSpellDictionary, Enabled = s.EpisodeSpellUnderline, ToolTipText = "한국어 사전에 없는 말에도 빨간 줄을 그어요. 끄면 되/돼 · 띄어쓰기 같은 확실한 규칙만" });
+        }
         if (key == "count")
         {
             m.Items.Add(new ToolStripSeparator());
@@ -1294,6 +1303,8 @@ internal sealed class DocPane : PaneFrame
     public void ToggleCountWidget() { doc?.ToggleCountWidget(); episode?.ToggleCountWidget(); }
     /// <summary>글자 수 세기 설정 창을 연다(에피소드가 아니면 아무 일도 없다).</summary>
     public void OpenCountSettings() { doc?.OpenGoalSettings(); episode?.OpenGoalSettings(); }
+    /// <summary>맞춤법 설정(빨간 줄 · 사전 검사)이 바뀌었다: 이 칸의 회차가 빨간 줄을 다시 긋는다.</summary>
+    public void RefreshSpell() => episode?.RefreshSpellUnderline();
     /// <summary>이 칸의 글 상자에 타입라이터 · 빠른 따옴표 설정을 다시 반영한다(에피소드가 아니면 아무 일도 없다).</summary>
     public void ApplyWriterOptions() { doc?.ApplyWriterOptions(); episode?.ApplyWriterOptions(); }
     /// <summary>회차가 2쪽 이상 나란히 보기 중이면 타입라이터를 켤 수 없다(알림을 띄운다).</summary>

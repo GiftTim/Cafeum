@@ -5,7 +5,7 @@
 
 #define MyAppName "Cafeum"
 #define MyAppDisplayName "Cafeum"
-#define MyAppVersion "2.1.12"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "JuneSilver"
 #define MyAppExeName "Cafeum.exe"
 
@@ -41,6 +41,9 @@ Type: files; Name: "{app}\CafeumOffice.exe"
 
 [Files]
 Source: "publish\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; 오픈소스 라이선스 고지(맞춤법 사전은 GPL-3 전문을 함께 넣어야 한다)
+Source: "ReadMe\LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Data\Dict\LICENSE.GPL-3.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"
