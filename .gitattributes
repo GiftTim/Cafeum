@@ -1,0 +1,3 @@
+# 맞춤법 사전(Hunspell)은 줄바꿈을 바꾸지 않는다 — 받을 때 CRLF로 바뀌면 사전을 읽는 데 문제가 생길 수 있다
+Data/Dict/ko.aff -text
+Data/Dict/ko.dic -text
