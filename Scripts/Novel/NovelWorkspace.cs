@@ -17,6 +17,8 @@ internal sealed class NovelWorkspace : Panel
     private readonly MainHeaderBar mainHeader;
     private readonly SplitContainer outer, inner;
     private readonly PaneFrame treeFrame;
+    private readonly Panel treeFloat; // 고정하지 않은 파일 트리가 얹히는 자리(문서 위에 덮어 뜬다 · 문서 칸 크기는 그대로)
+    private bool treeShown; // 파일 트리가 펼쳐져 있는가(덮어 뜬 것이든 화면을 나눈 것이든)
     private readonly StickyListPanel memoList; // 사이드바 [메모]: 파일 트리 자리에 대신 뜨는 메모 목록
     private readonly string treeGlyph;
     private bool memoShown;
@@ -177,6 +179,11 @@ internal sealed class NovelWorkspace : Panel
         treeFrame = new PaneFrame(Icons.FolderGlyph, "파일 트리") { Dock = DockStyle.Fill };
         treeFrame.Body.Controls.Add(Tree);
         treeFrame.ShowClose = false; // 파일 트리는 [×] 없이(아이콘 막대의 [파일 트리]로 여닫는다)
+        treeFrame.ShowPin = true; // 오른쪽 위 압정: 켜면 화면을 나눠 붙이고, 끄면 문서 위에 덮어 띄운다
+        treeFrame.PinOn = AppShared.Settings.TreePinned;
+        treeFrame.PinClicked += ToggleTreePin;
+        treeFloat = new Panel { Visible = false };
+        treeFloat.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 1, Name = "edge" }); // 문서와 구분하는 오른쪽 선
         treeGlyph = treeFrame.Glyph;
         memoList = new StickyListPanel { Dock = DockStyle.Fill, Visible = false };
         treeFrame.Body.Controls.Add(memoList);
@@ -212,7 +219,7 @@ internal sealed class NovelWorkspace : Panel
         inner.SizeChanged += (_, _) => { if (centerPending && inner.Width > 200) { centerPending = false; inner.SplitterDistance = inner.Width / 2; } };
         inner.Panel1.Controls.Add(left);
         inner.Panel2.Controls.Add(right);
-        outer = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 4 };
+        outer = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 4, Panel1Collapsed = true };
         outer.Panel1.Controls.Add(treeFrame);
         outer.Panel2.Controls.Add(inner);
 
@@ -224,8 +231,10 @@ internal sealed class NovelWorkspace : Panel
         Controls.Add(outer);
         Controls.Add(rail);
         Controls.Add(mainHeader);
-        outer.SizeChanged += (_, _) => LayoutWidgetFrame();
-        outer.LocationChanged += (_, _) => LayoutWidgetFrame();
+        Controls.Add(treeFloat);
+        treeFloat.BringToFront();
+        outer.SizeChanged += (_, _) => { LayoutWidgetFrame(); LayoutTreeFloat(); };
+        outer.LocationChanged += (_, _) => { LayoutWidgetFrame(); LayoutTreeFloat(); };
         ParentChanged += (_, _) => HookOverlayOwner();
         Disposed += (_, _) => widgetFrame.Dispose();
         // 핸들이 생길 때는 아직 폭이 작아서 SplitterDistance가 반토막으로 눌린다 — 폭이 잡힌 뒤 한 번만 정한다.
@@ -271,7 +280,7 @@ internal sealed class NovelWorkspace : Panel
     /// <summary>대분류("category", 키) · 분류("class", 이름)의 쪽을 지금 고른 칸에 연다(이미 열려 있으면 그 칸으로).</summary>
     public void OpenGroup(string kind, string key)
     {
-        if (!outer.Panel1Collapsed && !chromeHidden && !restoring) SetTreeVisible(false); // 대분류 · 분류 쪽은 파일 트리를 닫고 넓게 본다
+        if (treeShown && !chromeHidden && !restoring) SetTreeVisible(false); // 대분류 · 분류 쪽은 파일 트리를 닫고 넓게 본다
         string vp = DocPane.GroupPath(kind, key);
         var already = new[] { left, right }.FirstOrDefault(p => (p == left || !inner.Panel2Collapsed) && string.Equals(p.DocPath, vp, StringComparison.OrdinalIgnoreCase));
         if (already != null) { FocusPane(already); return; }
@@ -310,6 +319,7 @@ internal sealed class NovelWorkspace : Panel
     private DocPane? SnapTarget(Point screen, out Rectangle area)
     {
         area = Rectangle.Empty;
+        if (treeFloat.Visible && treeFloat.RectangleToScreen(treeFloat.ClientRectangle).Contains(screen)) return null; // 덮어 뜬 파일 트리 위에서는 밑의 문서 칸에 놓지 않는다
         var pt = inner.PointToClient(screen);
         if (!inner.ClientRectangle.Contains(pt)) return null;
         if (!inner.Panel2Collapsed)
@@ -586,11 +596,11 @@ internal sealed class NovelWorkspace : Panel
                 break;
             case "dict": ToggleDictionary(); break; // 사전 창 켜고 끄기
             case "tree":
-                if (outer.Panel1Collapsed || memoShown || Tree.ShowingFiles) { ShowMemo(false); SetTreeVisible(true); Tree.ShowPage(0); treeFrame.Title = "파일 트리"; }
+                if (!treeShown || memoShown || Tree.ShowingFiles) { ShowMemo(false); SetTreeVisible(true); Tree.ShowPage(0); treeFrame.Title = "파일 트리"; }
                 else SetTreeVisible(false);
                 break;
             case "files":
-                if (outer.Panel1Collapsed || memoShown || !Tree.ShowingFiles) { ShowMemo(false); SetTreeVisible(true); Tree.ShowPage(2); treeFrame.Title = "볼트 파일"; }
+                if (!treeShown || memoShown || !Tree.ShowingFiles) { ShowMemo(false); SetTreeVisible(true); Tree.ShowPage(2); treeFrame.Title = "볼트 파일"; }
                 else SetTreeVisible(false);
                 break;
             case "search": NotReady("검색 보드"); break;
@@ -709,12 +719,50 @@ internal sealed class NovelWorkspace : Panel
     /// <summary>나란히 보기 배율의 기준: 트리가 닫혀 있으면 펼쳤을 때 줄어들 폭을 EpisodeEditor에 알린다.</summary>
     private void SyncTreeReserve() => EpisodeEditor.TreeReserve = outer.Panel1Collapsed ? TreePx() + outer.SplitterWidth : 0;
 
-    private void SetTreeVisible(bool v) { if (v == outer.Panel1Collapsed) TreePx(); outer.Panel1Collapsed = !v; ApplyTreeWidth(); SyncTreeReserve(); SyncRail(); }
+    private void SetTreeVisible(bool v) { PlaceTree(v); SyncRail(); }
+
+    /// <summary>파일 트리를 펼치거나 접는다. 고정했으면 화면을 나눠 왼쪽 칸에, 아니면 문서 위에 덮어 띄운다(문서 칸 크기는 그대로).</summary>
+    private void PlaceTree(bool show)
+    {
+        TreePx(); // 닫히기 전의 폭을 기억해 둔다
+        treeShown = show;
+        bool pinned = AppShared.Settings.TreePinned;
+        Control host = pinned ? outer.Panel1 : treeFloat;
+        if (show && treeFrame.Parent != host)
+        {
+            host.Controls.Add(treeFrame);
+            treeFrame.BringToFront(); // 오른쪽 선이 먼저 자리를 잡고 나머지를 트리가 채운다
+        }
+        outer.Panel1Collapsed = !(show && pinned);
+        ApplyTreeWidth();
+        if (show && !pinned && !treeFloat.Visible) { treeFloat.Bounds = OverlayBounds(); treeFloat.Visible = true; }
+        else if (!show || pinned) treeFloat.Visible = false;
+        SyncTreeReserve();
+    }
+
+    /// <summary>파일 트리 오른쪽 위 압정: 고정(화면 나누기)과 덮어 띄우기를 바꾼다. 다음에 켤 때도 그대로다.</summary>
+    private void ToggleTreePin()
+    {
+        var s = AppShared.Settings;
+        s.TreePinned = !s.TreePinned;
+        s.Save();
+        treeFrame.PinOn = s.TreePinned;
+        SetTreeVisible(true);
+    }
+
+    private void LayoutTreeFloat() { if (treeShown && !AppShared.Settings.TreePinned) treeFloat.Bounds = OverlayBounds(); }
+
+    /// <summary>덮개(위젯 모음 · 고정하지 않은 파일 트리)의 자리(이 칸 기준): 아이콘 막대 바로 옆에서 위 · 아래 끝까지, 폭은 파일 트리와 같게(창이 좁으면 창의 반).</summary>
+    private Rectangle OverlayBounds()
+    {
+        int min = LogicalToDeviceUnits(240);
+        return new Rectangle(outer.Left, outer.Top, Math.Min(Math.Max(min, TreePx()), Math.Max(min, outer.Width / 2)), outer.Height);
+    }
 
     private void SyncRail()
     {
         SyncTreeReserve();
-        rail.Selected = outer.Panel1Collapsed ? null : memoShown ? "memo" : Tree.ShowingFiles ? "files" : "tree";
+        rail.Selected = !treeShown ? null : memoShown ? "memo" : Tree.ShowingFiles ? "files" : "tree";
         rail.SetActive("widget", widgetShown); // 위젯 모음이 떠 있으면 눌린 모양
         SyncWidgetMarks();
     }
@@ -735,6 +783,7 @@ internal sealed class NovelWorkspace : Panel
         widgetShown = on;
         if (on)
         {
+            if (treeShown && !AppShared.Settings.TreePinned) SetTreeVisible(false); // 같은 자리에 덮어 뜨는 파일 트리는 닫는다
             HookOverlayOwner();
             LayoutWidgetFrame();
             if (!widgetFrame.Visible) { if (FindForm() is Form f) widgetFrame.Show(f); else widgetFrame.Show(); }
@@ -763,8 +812,7 @@ internal sealed class NovelWorkspace : Panel
     private void LayoutWidgetFrame()
     {
         if (!widgetShown) return;
-        int w = Math.Min(Math.Max(LogicalToDeviceUnits(240), TreePx()), Math.Max(LogicalToDeviceUnits(240), outer.Width / 2)); // 폭은 파일 트리와 같게
-        widgetFrame.Bounds = new Rectangle(PointToScreen(new Point(outer.Left, outer.Top)), new Size(w, outer.Height));
+        widgetFrame.Bounds = RectangleToScreen(OverlayBounds());
     }
 
     /// <summary>[사전] 아이콘: 사전 창을 켜고(다시 누르면 끈다). 창은 이 창 위에 따로 떠서 옮기고 접을 수 있다.</summary>
@@ -790,11 +838,11 @@ internal sealed class NovelWorkspace : Panel
     public void SetChromeVisible(bool v)
     {
         if (chromeHidden == !v) return;
-        if (!v) treeClosedBeforeChromeHid = outer.Panel1Collapsed; // 몰입 모드에 들어가기 전의 파일 트리 상태를 기억해 둔다
+        if (!v) treeClosedBeforeChromeHid = !treeShown; // 몰입 모드에 들어가기 전의 파일 트리 상태를 기억해 둔다
         chromeHidden = !v;
         UpdateChrome();
         ChromeVisibilityChanged?.Invoke(v);
-        outer.Panel1Collapsed = v ? treeClosedBeforeChromeHid : true;
+        PlaceTree(v && !treeClosedBeforeChromeHid);
         if (v) SyncRail();
     }
 
@@ -810,6 +858,8 @@ internal sealed class NovelWorkspace : Panel
         rail.SetPalette(p);
         mainHeader.SetPalette(p);
         treeFrame.SetPalette(p);
+        treeFloat.BackColor = p.Side;
+        if (treeFloat.Controls["edge"] is Control edge) edge.BackColor = p.Line;
         widgetFrame.ApplyTheme(p);
         Tree.ApplyTheme(p);
         memoList.ApplyTheme(p);
@@ -1070,11 +1120,14 @@ internal class PaneFrame : Panel
 
     /// <summary>머리줄의 [<] 뒤로 가기를 눌렀다.</summary>
     public event Action? BackClicked;
+    /// <summary>머리줄 오른쪽 끝의 압정(고정)을 눌렀다.</summary>
+    public event Action? PinClicked;
 
     public PaneFrame(string glyph, string title, bool showMore = false)
     {
         header = new PaneHeader { Dock = DockStyle.Top, Glyph = glyph, Title = title, ShowMore = showMore };
         header.BackClicked += () => BackClicked?.Invoke();
+        header.PinClicked += () => PinClicked?.Invoke();
         header.CloseClicked += () => CloseRequested?.Invoke();
         header.MoreClicked += pt => MoreRequested?.Invoke(header, pt);
         header.Clicked += () => HeaderClicked?.Invoke();
@@ -1105,6 +1158,13 @@ internal class PaneFrame : Panel
 [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     /// <summary>머리줄 오른쪽 끝 [×](칸 닫기). 소설 메인 화면 한 칸뿐일 때는 할 일이 없어서 숨긴다.</summary>
     public bool ShowClose { set { header.ShowClose = value; header.Invalidate(); } }
+
+    /// <summary>머리줄 오른쪽 끝([×] 자리)에 압정을 둔다. [×]와 같이 쓰지 않는다.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowPin { set { header.ShowPin = value; header.Invalidate(); } }
+    /// <summary>압정이 켜진(고정된) 모양인가.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool PinOn { set { header.PinOn = value; header.Invalidate(); } }
 
     public virtual void SetPalette(LibraryPalette p) { header.SetPalette(p); BackColor = Body.BackColor = p.Main; }
 
@@ -1154,11 +1214,12 @@ internal class PaneFrame : Panel
     private sealed class PaneHeader : Control
     {
         private LibraryPalette? palette;
-        private int hover; // 0 없음, 1 ⋯, 2 ×, 3 <
+        private int hover; // 0 없음, 1 ⋯, 2 ×, 3 <, 4 압정
+        private readonly ToolTip pinTip = new();
         public string Glyph = "", Title = "";
-        public bool ShowMore, ShowBack, Dot, ShowClose = true;
+        public bool ShowMore, ShowBack, ShowPin, PinOn, Dot, ShowClose = true;
         public int DotStyle;
-        public event Action? CloseClicked, Clicked, BackClicked, FullClicked, RefreshClicked;
+        public event Action? CloseClicked, PinClicked, Clicked, BackClicked, FullClicked, RefreshClicked;
         public event Action<Point>? MoreClicked, TitleClicked;
         public readonly ModeSwitch Switch = new() { Visible = false };
         private readonly FullScreenButton fullBtn = new() { Visible = false };
@@ -1184,6 +1245,7 @@ internal class PaneFrame : Panel
             Font = new Font(NovelStore.UiFontFamily, 9f);
             Switch.Font = new Font(NovelStore.UiFontFamily, 9f);
             Controls.Add(Switch);
+            Disposed += (_, _) => pinTip.Dispose();
             Controls.Add(fullBtn); Controls.Add(musicBtn); Controls.Add(refreshBtn);
             fullBtn.Click += (_, _) => FullClicked?.Invoke();
             refreshBtn.Click += (_, _) => RefreshClicked?.Invoke();
@@ -1214,9 +1276,9 @@ internal class PaneFrame : Panel
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            int h = !tall && ShowClose && CloseRect.Contains(e.Location) ? 2 : !tall && ShowMore && MoreRect.Contains(e.Location) ? 1 : ShowBack && BackRect.Contains(e.Location) ? 3 : 0;
+            int h = ShowPin && CloseRect.Contains(e.Location) ? 4 : !tall && ShowClose && CloseRect.Contains(e.Location) ? 2 : !tall && ShowMore && MoreRect.Contains(e.Location) ? 1 : ShowBack && BackRect.Contains(e.Location) ? 3 : 0;
             bool onTitle = tall && (ShowMore || ShowClose) && TitleRect.Contains(e.Location);
-            if (h != hover) { hover = h; Invalidate(); }
+            if (h != hover) { hover = h; Invalidate(); if (ShowPin) pinTip.SetToolTip(this, h == 4 ? (PinOn ? "고정 풀기 (문서 위에 띄우기)" : "고정 (화면 나누기)") : null); }
             Cursor = h > 0 || onTitle ? Cursors.Hand : Cursors.Default;
         }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = 0; Invalidate(); }
@@ -1225,6 +1287,7 @@ internal class PaneFrame : Panel
             base.OnMouseClick(e);
             if (e.Button != MouseButtons.Left) return;
             if (tall && (ShowMore || ShowClose) && TitleRect.Contains(e.Location)) { Clicked?.Invoke(); TitleClicked?.Invoke(new Point(TitleX, Height)); }
+            else if (ShowPin && CloseRect.Contains(e.Location)) PinClicked?.Invoke();
             else if (!tall && ShowClose && CloseRect.Contains(e.Location)) CloseClicked?.Invoke();
             else if (!tall && ShowMore && MoreRect.Contains(e.Location)) MoreClicked?.Invoke(new Point(MoreRect.Left, MoreRect.Bottom));
             else if (ShowBack && BackRect.Contains(e.Location)) BackClicked?.Invoke();
@@ -1266,6 +1329,14 @@ internal class PaneFrame : Panel
                 if (hover == h) using (var hb = new SolidBrush(p.CardHover)) using (var hp = LibraryPalette.Rounded(r, S(5))) g.FillPath(hb, hp);
                 using var f = new Font(MainForm.IconFontName(), 8f);
                 TextRenderer.DrawText(g, glyph, f, r, p.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+            if (ShowPin)
+            {
+                var r = CloseRect;
+                if (hover == 4 || PinOn) using (var hb = new SolidBrush(p.CardHover)) using (var hp = LibraryPalette.Rounded(r, S(5))) g.FillPath(hb, hp);
+                int ps = S(16);
+                using var pin = PinIcon.Make(hover == 4 || PinOn ? p.Fore : p.Dim, ps, PinOn);
+                g.DrawImage(pin, new Rectangle(r.X + (r.Width - ps) / 2, r.Y + (r.Height - ps) / 2, ps, ps));
             }
             using var pen = new Pen(p.Line);
             g.DrawLine(pen, 0, Height - 1, Width, Height - 1);

@@ -44,7 +44,7 @@
 ─────────────────────────────────────────────
 6. 사이드 창 — 사이드 바에서 펼쳐지는 창
 ─────────────────────────────────────────────
-사이드 바 옆, 문서영역 왼쪽에 뜨는 칸(treeFrame, NovelWorkspace.cs:174)이에요. 아이콘에 따라 안이 바뀌어요.
+사이드 바 옆, 문서영역 왼쪽에 뜨는 칸(treeFrame, NovelWorkspace.cs:174)이에요. 아이콘에 따라 안이 바뀌어요. 기본은 위젯 모음처럼 문서 위에 덮어 뜨고(treeFloat), 오른쪽 위 압정으로 고정하면 화면을 나눠 붙어요(설정 TreePinned).
 · 파일 트리: EpisodePanel  (Scripts/Novel/EpisodePanel.cs:13)  — 작품 카드, 에피소드, 위키 문서. (NovelTreeView :753)
 · 메모 목록: StickyListPanel  (Scripts/Widget/StickyNote.cs:1166)  — 사이드바 [메모]가 파일 트리 자리에 대신 떠요.
 · 위젯 모음: WidgetPanel  (Scripts/Widget/WidgetPanel.cs:10)  — 사이드바 [위젯]이 파일 트리 자리에 대신 떠요.

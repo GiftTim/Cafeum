@@ -159,6 +159,8 @@ public sealed class AppSettings
     public List<string> SpecialChars { get; set; } = new();
     /// <summary>특수문자 위젯의 크기: 0 작게 · 1 중간 · 2 크게.</summary>
     public int SpecialCharSize { get; set; } = 1;
+    /// <summary>파일 트리를 고정했는지: 끄면(기본) 위젯 모음처럼 문서 위에 덮어 뜨고, 켜면 화면을 나눠 문서 옆에 붙는다.</summary>
+    public bool TreePinned { get; set; }
     public int WidgetOverlayOpacity { get; set; } = 100; // 위젯 모음 덮개의 투명도(20~100 %)
     /// <summary>시계 위젯의 시계 위치: Windows 시간대 아이디와 위젯에 보일 도시 이름(기본 서울).</summary>
     public string ClockZoneId { get; set; } = "Korea Standard Time";
